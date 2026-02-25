@@ -156,6 +156,7 @@ export const TankScreen = ({navigation}: Props) => {
   };
 
   const tapGesture = Gesture.Tap()
+    .runOnJS(true)
     .maxDistance(10)
     .onEnd(event => {
       if (layout.width <= 0 || layout.height <= 0) {
@@ -168,6 +169,7 @@ export const TankScreen = ({navigation}: Props) => {
     });
 
   const doubleTapGesture = Gesture.Tap()
+    .runOnJS(true)
     .numberOfTaps(2)
     .maxDistance(12)
     .onEnd(() => {
@@ -176,6 +178,7 @@ export const TankScreen = ({navigation}: Props) => {
     });
 
   const horizontalPan = Gesture.Pan()
+    .runOnJS(true)
     .maxPointers(1)
     .onUpdate(event => {
       setCurrentForce(event.translationX / 200);
@@ -185,6 +188,7 @@ export const TankScreen = ({navigation}: Props) => {
     });
 
   const topPullGesture = Gesture.Pan()
+    .runOnJS(true)
     .maxPointers(1)
     .onEnd(event => {
       if (event.y > layout.height * 0.2 || event.translationY < 50) {
@@ -196,6 +200,7 @@ export const TankScreen = ({navigation}: Props) => {
     });
 
   const pinchGesture = Gesture.Pinch()
+    .runOnJS(true)
     .onUpdate(event => {
       setZoomScale(event.scale);
     })
@@ -206,6 +211,7 @@ export const TankScreen = ({navigation}: Props) => {
     });
 
   const longPressFishGesture = Gesture.LongPress()
+    .runOnJS(true)
     .minDuration(500)
     .onEnd(event => {
       const nearest = nearestFish(event.x, event.y);
@@ -215,6 +221,7 @@ export const TankScreen = ({navigation}: Props) => {
     });
 
   const swipeUpGesture = Gesture.Pan()
+    .runOnJS(true)
     .onEnd(event => {
       const fromBottom = layout.height - event.y;
       if (fromBottom < 70 && event.translationY < -45) {
