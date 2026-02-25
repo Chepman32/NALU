@@ -456,3 +456,28 @@ export const buildCategories: {id: BuildCategory; name: string; icon: string}[] 
   {id: 'background', name: 'Background', icon: 'image'},
   {id: 'decor', name: 'Decor', icon: 'toy-brick-marker'},
 ];
+
+const catalogById = new Map(buildCatalog.map(item => [item.id, item]));
+const packById = new Map(CONTENT_PACKS.map(pack => [pack.id, pack]));
+
+export const getBuildAssetById = (id: string) => catalogById.get(id) ?? null;
+
+export const getBuildAssetImageUrl = (id: string) =>
+  getBuildAssetById(id)?.imageUrl ?? null;
+
+export const getBiomePack = (biome: BiomeId) => packById.get(biome) ?? null;
+
+export const getBiomeVisualAssetIds = (biome: BiomeId) => {
+  const pack = getBiomePack(biome);
+  if (!pack) {
+    return {backgroundId: null, substrateId: null};
+  }
+
+  const background = pack.assets.find(asset => asset.category === 'background');
+  const substrate = pack.assets.find(asset => asset.category === 'substrate');
+
+  return {
+    backgroundId: background?.id ?? null,
+    substrateId: substrate?.id ?? null,
+  };
+};

@@ -280,11 +280,15 @@ export const TankScreen = ({navigation}: Props) => {
               height={layout.height}
               phase={lightPhase}
               biome={tank.biome}
+              backgroundAssetId={tank.background}
+              substrateAssetId={tank.substrate}
               activeMode={activeMode}
               nightOverride={nightOverride}
               zoomScale={zoomScale}
               currentForce={currentForce}
               motionScale={motionScale}
+              clarity={tank.waterClarity}
+              saturation={preferences.colorSaturation}
               fish={fish}
               plants={plants}
               decor={decor}
