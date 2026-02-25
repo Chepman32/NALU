@@ -1,13 +1,11 @@
-/**
- * @format
- */
+import {useNaluStore} from '../src/store/useNaluStore';
 
-import React from 'react';
-import ReactTestRenderer from 'react-test-renderer';
-import App from '../App';
+describe('Nalu bootstrap', () => {
+  it('initializes the core tank state', () => {
+    const state = useNaluStore.getState();
 
-test('renders correctly', async () => {
-  await ReactTestRenderer.act(() => {
-    ReactTestRenderer.create(<App />);
+    expect(state.tank.id).toBeTruthy();
+    expect(state.fish.length).toBeGreaterThan(0);
+    expect(state.preferences.focusDuration).toBeGreaterThan(0);
   });
 });

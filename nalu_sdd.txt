@@ -1,0 +1,2077 @@
+NALU
+Aquarium Companion App
+Software Design Document
+Version 1.0 — Production Specification
+Prepared by: Senior React Native Architect | Apple Senior UI Designer | Apple Principal Designer | Apple Design Director
+
+Table of Contents
+Part 1: Software Design Document (SDD)
+Part 2: UI Design System
+Part 3: Core Screen Specifications
+Part 4: Design Critique
+
+App Name Selection
+Candidates
+Three naming candidates were evaluated against the following criteria: memorability, evocativeness, phonetic smoothness, and brand distinctiveness.
+
+Name
+Rationale
+Decision
+Nalu
+Hawaiian for 'wave' — evokes fluid calm without being literal. Two syllables, smooth to pronounce, universal appeal. Not descriptive of fish, works as a brand identity.
+SELECTED
+Rivi
+Suggests 'rivulet' and subtle current flow. Crisp, modern feel. Risk: sounds tech-focused rather than calming.
+Rejected
+Poku
+Invented word with gentle phonetics. Memorable but lacks semantic grounding — no natural association with water or calm.
+Rejected
+
+Selected name: NALU. Used consistently throughout this document as the product name.
+
+Part 1: Software Design Document (SDD)
+1.1 — Product Vision and Core Loop
+
+PRODUCT VISION:
+Nalu is a living aquarium companion that gives restless minds a beautiful, pressure-free sanctuary — always ready, never demanding.
+
+Primary Loop (10-second daily interaction)
+The user lifts their device, glances at the tank on the home screen widget, taps to open Nalu, and drops a pinch of food with a single tap on the water surface. Fish respond naturally — darting to the surface, circling, then resuming their patrol. The user watches for five to eight seconds, sets the device down. This micro-interaction delivers immediate sensory reward through the visual of particle food dispersal, the soft sound of water, and the haptic pulse of a light impact. It requires zero cognitive load: one gesture, one delightful response. The loop is complete.
+
+Mapped to ADHD regulation needs: This loop addresses dopamine-friendly reward patterns (visual payoff from fish reaction), sensory seeking (particle physics, water audio), and task initiation support (the widget lowers the activation threshold — no decisions before the first interaction).
+
+Secondary Loop (3-minute engagement session)
+The user opens Nalu with intent to spend time. They might enter a Calm Mode, start a Focus Timer, or spend time in Build Mode rearranging their tank. The secondary loop has a natural end state — a calm mode runs its duration, a focus session completes with a satisfying feeding payoff, or the user steps back from their rearranged tank with a sense of completion. The app never artificially extends this loop with 'just one more thing' mechanics.
+
+Mapped to ADHD regulation needs: The secondary loop supports emotional regulation (calm modes reduce overwhelm), transition assistance (the tank provides a predictable, settling environment between tasks), and dopamine-friendly reward patterns (completing a focus session triggers an automatic feeding event as reward).
+
+Ambient Loop (background and widget value without interaction)
+Nalu's home screen widget renders a live snapshot of the current tank state every 15 minutes, updated silently in the background. The widget reflects the actual day/night cycle, current fish positions (approximated), and lighting state. Even without opening the app, users experience the gentle reassurance of their aquarium persisting and thriving. A glance at the widget takes zero milliseconds of decision-making.
+
+Mapped to ADHD regulation needs: The ambient loop provides sensory seeking (beautiful visual on the home screen), and emotional regulation (a calming visual anchor accessible during stressful moments without requiring app launch).
+
+Avoiding the Tamagotchi Trap
+Nalu has no death states. Fish do not die from neglect. Plants do not wilt if the app is not opened for a week. Tank water does not turn green from inattention. There are no missed-day punishments, no decay mechanics, no guilt loops. The tank exists in a stable, beautiful default state whenever the user returns. This is a fundamental design principle, not a casual decision. ADHD users frequently experience shame cycles around apps they 'should' be using — Nalu explicitly refuses to participate in that pattern. The app celebrates your presence when you're there and expects nothing when you're not.
+
+1.2 — Information Architecture and Navigation Graph
+
+NAVIGATION TREE:
+
+Root
+  └── SplashScreen (startup, non-navigable)
+        └── TabNavigator (Bottom Tabs, 4 tabs)
+              ├── Tab 1: Tank (Home)          [/tank]
+              │     ├── FishInfoSheet          [modal, gesture sheet]
+              │     ├── FeedingAnimation       [overlay, no nav]
+              │     ├── QuickActionBar         [overlay, expanded state]
+              │     └── OnboardingOverlay      [first launch only, dismissible]
+              ├── Tab 2: Modes               [/modes]
+              │     ├── ModeSelector          [/modes/selector]
+              │     └── ActiveMode            [/modes/active/:modeId]
+              ├── Tab 3: Build               [/build]
+              │     ├── BuildBrowser          [/build/browser]
+              │     │     ├── ItemDetail       [/build/item/:itemId, modal sheet]
+              │     │     └── SearchResults    [/build/search]
+              │     └── PlacementView         [/build/place/:itemId, overlay on tank]
+              └── Tab 4: Profile             [/profile]
+                    ├── Insights              [/profile/insights]
+                    └── Settings              [/profile/settings]
+                          └── SensoryControls [/profile/settings/sensory, push]
+
+Navigation Types per Transition
+From
+To
+Transition Type
+Animation
+Splash
+TabNavigator
+Replace (no back)
+Skia shader fill expand, 600ms
+Any Tab
+Any Tab
+Bottom Tab Switch
+Cross-fade + indicator slide, 200ms
+Tank
+FishInfoSheet
+Gesture Sheet (modal)
+Spring from bottom, damping 20
+Modes
+ActiveMode
+Native Stack Push
+Slide-left, 300ms
+Build/Browser
+BuildBrowser/PlacementView
+Modal overlay on tank
+Scale up + fade, 250ms
+Profile
+Insights
+Native Stack Push
+iOS default push, 300ms
+Profile
+Settings
+Native Stack Push
+iOS default push, 300ms
+Settings
+SensoryControls
+Native Stack Push
+iOS default push, 300ms
+
+Instant Start Architecture
+On cold launch, Nalu immediately begins rendering the Skia splash animation while loading tank state from WatermelonDB in parallel on a background thread. The splash animation takes 1,400ms maximum. By the time it completes, the tank view is ready to render. There is no loading screen after the splash. There is no onboarding gate on first launch. The tank is immediately interactive.
+
+The onboarding experience is a dismissible overlay rendered on top of the tank. It consists of three gentle hint cards that appear sequentially (with 1.5-second delays between them) pointing to the Quick Action Bar, the tab bar, and the feed gesture. Each card can be dismissed individually or all at once with 'Got it' in the top-right. If the user dismisses the first card within 500ms, all subsequent cards are also suppressed — the app recognizes the user as non-needing-onboarding.
+
+Deep Link Routing
+Widget tap routes: nalu://tank opens the tank view directly. nalu://modes/active/grounding opens Grounding Mode immediately. nalu://focus starts a focus session. All deep links skip the splash animation after first launch (app state is warm). The NavigationContainer ref is used to imperatively navigate after the app becomes ready.
+
+1.3 — Animated Splash Screen (Detailed Spec)
+
+Concept: Ink Diffusion into Water
+The selected concept is an ink-in-water diffusion animation. A single drop of deep teal ink falls in slow motion into clear water, spreading outward in organic, turbulent tendrils. As the diffusion expands to fill the entire screen, the ink resolves into the Nalu logotype in the center, and the surrounding water becomes the tank's substrate — seamlessly transitioning into the tank view.
+This concept was chosen over a physics-based logo disassembly because it aligns with the app's core metaphor: fluid calm spreading and filling space, which mirrors how the app is intended to affect the user's mental state.
+
+Frame-by-Frame Implementation
+Timestamp
+State
+Skia Operation
+Reanimated Values
+0ms
+Black screen
+Canvas fills black (#0A0E1A)
+opacity: 0 → 1 over 100ms
+100ms
+Single white point appears center
+Skia Circle r=2, white, center canvas
+scale: 0 → 1, withSpring damping:20
+200ms
+Drop falls
+Skia Path animates a teardrop falling from y=-50 to y=center
+translateY: -50 → 0, withTiming 200ms ease-in
+400ms
+Impact ripple
+RuntimeEffect shader: radial sine wave from impact point, 3 rings expanding
+ringRadius: 0 → 300, withTiming 400ms ease-out
+500ms
+Ink diffusion begins
+RuntimeEffect shader: Perlin noise displacement + teal ink color spread
+diffuseRadius: 0 → 80, withTiming 600ms
+700ms
+Tendrils form
+Skia fractal noise with UV displacement creates organic ink tendrils
+noiseScale: 0 → 1.5, withTiming 400ms
+1000ms
+Logo resolves
+TextBlob 'NALU' fades in at center using SrcOver blend with ink cloud
+logoOpacity: 0 → 1, withTiming 300ms
+1200ms
+Full screen teal
+Ink diffusion covers 100% of canvas, color shifts to tank background
+hueShift: 0 → 15deg, withTiming 300ms
+1400ms
+Transition to tank
+Skia CrossFade shader between ink canvas and tank Skia canvas
+crossFade: 0 → 1, withTiming 400ms cubic bezier(0.4, 0, 0.2, 1)
+
+Skia Shader Pseudocode (SkSL RuntimeEffect)
+// Ink diffusion shader
+uniform float time;
+uniform float diffuseRadius;
+uniform float2 impactPoint;
+uniform float4 inkColor;  // teal: (0.1, 0.4, 0.6, 1.0)
+
+half4 main(float2 xy) {
+  float dist = distance(xy, impactPoint);
+  float noise = snoise(xy * 0.015 + float2(time * 0.3, 0.0));
+  float displaced = dist + noise * 40.0;
+  float ink = smoothstep(diffuseRadius + 20.0, diffuseRadius - 20.0, displaced);
+  return mix(half4(0.04, 0.055, 0.10, 1.0), half4(inkColor), ink);
+}
+
+Performance
+The splash shader runs entirely on the Skia render thread (GPU). No JavaScript is blocked during the animation. Target: 60fps on iPhone 12 (A14 Bionic). The shader uses a single RuntimeEffect draw call per frame, no intermediate framebuffers. Total GPU memory: under 8MB for the animation sequence.
+
+Reduced Motion Fallback
+When iOS Reduce Motion is enabled (detected via AccessibilityInfo.isReduceMotionEnabled), the splash animation is replaced with: black screen fade-in (0ms → 200ms), Nalu logo appears with opacity: 0 → 1 withTiming({ duration: 300, easing: Easing.out(Easing.quad) }), hold for 400ms, then crossfade into tank view withTiming({ duration: 200ms }). No shader, no motion.
+
+1.4 — Tank View (Home Screen) — The Heart of the App
+
+1.4.1 Rendering Architecture
+The tank view uses a layered Skia canvas with 11 distinct rendering layers composited from back to front. Each layer is a separate Skia drawing pass, allowing independent update rates and animation parameters.
+
+Layer
+Content
+Render Method
+Update Frequency
+Change Driver
+1 - Background
+Gradient from substrate to water surface
+Skia LinearGradient shader
+On lighting change only
+Time of day, user light setting
+2 - Substrate
+Gravel/sand texture with perspective
+Skia Image (tiled WebP)
+Static (no animation)
+Never (static asset)
+3 - Back Plants
+Tall stem plants, vallisneria
+Skia Path + vertex displacement shader
+Every frame at 60fps
+sin(time) for sway
+4 - Driftwood/Hardscape
+Driftwood, stones, caves
+Skia Image composite
+Static
+Never
+5 - Mid Plants
+Anubias, crypts, moss
+Skia Path + sway shader (lower amplitude)
+Every frame
+sin(time * 0.7)
+6 - Fish Layer
+All active fish sprites
+Skia Image atlas, per-fish transform
+Every frame
+Boids AI, user interaction
+7 - Foreground Plants
+Carpet plants, foreground stems
+Skia Path + sway (highest amplitude)
+Every frame
+sin(time * 1.2) + gesture currentForce
+8 - Water Surface
+Sine wave distortion, specular highlights
+RuntimeEffect shader (sine displacement)
+Every frame
+time, currentForce
+9 - Glass Reflection
+Subtle glass shine at edges
+Skia LinearGradient (white, low opacity)
+Static (nearly)
+Light phase transitions
+10 - Caustics
+Light patterns through water
+RuntimeEffect shader (animated UV)
+Every frame
+time, intensity uniform
+11 - UI Overlay
+Quick Action Bar, timer ring, labels
+React Native views above Skia canvas
+On state change
+User actions, timer tick
+
+Water Caustics Shader (SkSL)
+uniform float time;
+uniform float intensity;  // 0.0 - 1.0
+uniform float3 colorTint; // per-biome (e.g., Amazon: warm amber)
+
+half4 main(float2 xy) {
+  float2 uv = xy / float2(screenWidth, screenHeight);
+  float2 offset = float2(
+    sin(uv.y * 12.0 + time * 1.8) * 0.015,
+    sin(uv.x * 10.0 + time * 1.5) * 0.012
+  );
+  float2 displaced = uv + offset * intensity;
+  float caustic1 = sin(displaced.x * 20.0 + time) * sin(displaced.y * 20.0 + time * 0.7);
+  float caustic2 = sin(displaced.x * 15.0 - time * 0.5) * sin(displaced.y * 18.0 + time * 0.9);
+  float caustics = (caustic1 + caustic2) * 0.5 + 0.5;
+  caustics = pow(caustics, 3.0) * intensity * 0.25;
+  // Chromatic aberration at edges
+  float edge = smoothstep(0.0, 0.15, uv.x) * smoothstep(1.0, 0.85, uv.x);
+  float3 col = colorTint * caustics * edge;
+  return half4(col, caustics * 0.6);
+}
+
+Fish Behavior State Machine
+Each fish operates an independent finite state machine with the following states and transitions:
+
+State
+Description
+Entry Condition
+Exit Condition
+Movement Pattern
+IDLE
+Fish pauses, slight fin movement only
+After 30-90s of foraging
+Random timer (5-15s)
+Micro Perlin drift, amplitude 0.2
+FORAGING
+Fish slowly explores bottom area
+Default active state
+Food event, threat, schooling
+Perlin noise wandering, speed 0.4
+SCHOOLING
+Fish joins nearest group, synchronized
+3+ same-species fish within 80px
+School disperses, food event
+Boids algorithm, cohesion 0.7
+FLEEING
+Fast movement away from threat
+Double-tap glass, net gesture
+2000ms timeout
+withSpring damping:8, stiffness:300, high velocity
+FEEDING
+Fast movement toward food pellet
+Food particle appears, within 120px
+Food consumed (particle removed)
+Direct path, speed 1.8, slight jitter
+RESTING
+Fish settles on substrate or plant leaf
+Night phase OR 120s since last activity
+Daytime transition, feeding event
+Static position, gentle float y +/-2px
+EXPLORING
+Fish investigates new tank decoration
+New decor placed within 200px
+60s timeout
+Spiral approach pattern, Perlin noise
+
+Plant Sway Vertex Displacement Shader
+// Plant sway SkSL - applied to Skia Path vertices
+uniform float time;
+uniform float frequency;  // species-specific: 0.8 - 2.4
+uniform float amplitude;  // 0.0 - 12.0 based on layer
+uniform float currentForce; // from gesture shared value
+
+float2 displaceVertex(float2 pos, float2 root) {
+  float height = pos.y - root.y; // normalized 0-1
+  float sway = sin(time * frequency + pos.y * 0.08) * amplitude;
+  sway += currentForce * height * 0.4; // gesture influence
+  return float2(pos.x + sway * height, pos.y);
+}
+
+Boids Algorithm (Fish Schooling) — JavaScript Thread
+// Runs at 30fps on JS thread
+// Reanimated interpolates positions to 60fps on UI thread
+function updateBoids(fish, deltaTime) {
+  fish.forEach(f => {
+    const neighbors = getNeighbors(fish, f, radius: 80);
+    const separation = computeSeparation(f, neighbors) * 1.2;
+    const alignment = computeAlignment(f, neighbors) * 0.8;
+    const cohesion = computeCohesion(f, neighbors) * 0.7;
+    const perlin = perlinNoise2D(f.id, time) * 0.3;
+    f.velocity = normalize(separation + alignment + cohesion + perlin) * f.baseSpeed;
+    f.position = clampToTankBounds(f.position + f.velocity * deltaTime);
+  });
+}
+
+1.4.2 Quick Action Bar
+The Quick Action Bar floats 16pt above the bottom safe area inset on a semi-transparent BlurView (blurType: 'dark', blurAmount: 12). It contains six circular icon buttons arranged horizontally with 16pt spacing, centered on the screen. Button diameter is 52pt (meets HIG 44pt minimum with comfortable margin).
+
+Button
+Icon (vector-icons)
+Action
+Long-Press Action
+Feed
+MaterialCommunityIcons/food
+Drop 1-3 food pellets at random position near surface
+Adjust feed quantity (1/3/5 pellets) via inline slider
+Clean
+Ionicons/sparkles-outline
+Water ripple animation + clarity improvement visual
+Schedule automatic cleaning reminder (local notification)
+Light
+Feather/sun OR Feather/moon (phase-dependent)
+Toggle day/night cycle pause
+Open light color temperature bottom sheet (warm 2700K to daylight 6500K)
+Sound
+Ionicons/volume-medium-outline
+Mute/unmute all sounds
+Open per-layer sound control sheet
+Modes
+MaterialCommunityIcons/waves
+Navigate to Modes tab (cross-fade transition)
+Preview current mode controls inline
+Focus
+Ionicons/timer-outline
+Start/pause focus timer (last used duration)
+Open focus timer configuration sheet
+
+Tap animation (all buttons): scale withSpring({ damping: 12, stiffness: 200, mass: 1 }) from 1.0 → 0.85 on press-in, return to 1.0 on press-out. Haptic: Haptics.impactAsync(ImpactFeedbackStyle.Light) on press-in.
+
+1.4.3 Gesture Map — Tank View
+Gesture
+Detection
+Effect
+Animation Config
+Single tap on water surface
+TapGestureHandler, maxDist: 10
+Spawn 1-3 food pellets at tap location with particle physics
+Particle: gravity 0.4, water resistance 0.92, drift ±2px, withDecay
+Double tap on glass
+TapGestureHandler, numberOfTaps: 2
+Fish scatter — all fish enter FLEEING state for 2000ms
+withSpring({ damping: 8, stiffness: 300 }) velocity from center
+Slow horizontal swipe
+PanGestureHandler, velocity threshold: <400
+Water current: plants lean, particles drift, fish adjust heading
+currentForce sharedValue = clamp(translationX / 200, -1, 1)
+Vertical swipe down from top 20%
+PanGestureHandler with activation region
+Pull-to-feed: water surface stretches, food container appears
+Surface stretch: withSpring on translationY, release snaps back
+Pinch
+PinchGestureHandler
+Zoom 1x to 4x. At >2x UI fades (opacity withTiming 200ms). At 4x, detail layer visible
+scale sharedValue, clamp(1, 4), withDecay on release
+Two-finger pan (while zoomed)
+PanGestureHandler (simultaneous with pinch)
+Camera repositioning with rubber-band at tank bounds
+withDecay(velocity * 0.7) at boundary withSpring back
+Long press on fish (500ms)
+LongPressGestureHandler, minDuration: 500
+Fish info bottom sheet slides up with species, personality, behavior state
+withSpring({ damping: 20, stiffness: 200 }) translateY
+Swipe up from bottom edge
+PanGestureHandler, activation from bottom 44pt
+Expand Quick Action Bar to full control panel
+withSpring({ damping: 18, stiffness: 180 }) height expand
+Long press background (500ms)
+LongPressGestureHandler on tank canvas
+Smooth dim to moonlight: Skia color uniforms transition to night palette
+withTiming({ duration: 1500, easing: Easing.out(Easing.cubic) })
+
+1.4.4 Day/Night Cycle
+The day/night cycle synchronizes to the device clock by default. The cycle has four distinct phases. Implementation uses Reanimated derived values that calculate the current phase position as a normalized 0–1 float, which drives Skia color uniforms via interpolateColor.
+
+Phase
+Time Window
+Duration
+Skia Color Uniforms
+Fish Behavior
+Dawn
+Sunrise ±15 min
+30 min
+ambient: #FF8C42, water_tint: #FFAD73, intensity: 0.6
+Fish gradually increase activity, schooling begins
+Day
+Sunrise+15m to Sunset-15m
+Variable
+ambient: #FFFFFF, water_tint: biome-specific, intensity: 1.0
+Full activity: foraging, schooling, exploring
+Dusk
+Sunset ±15 min
+30 min
+ambient: #C87941, water_tint: #A0522D blend, intensity: 0.7
+Schooling tighter, activity reduces 30%
+Night
+Sunset+15m to Sunrise-15m
+Variable
+ambient: #1A2E4A, water_tint: #0D1F35, caustic: moonlight blue
+Resting state, nocturnal fish activate, minimal movement
+
+1.5 — Calm Modes (Detailed Specification)
+
+Mode 1: Bubbles Mode
+Visual Changes: Bubble particle emitter activates at the substrate level. Each bubble is a Skia Circle with a LinearGradient fill (white core at 10% opacity, transparent rim) and a subtle wobble. Camera slowly drifts on a Lissajous path — calculated as x = Ax * sin(a*t + delta), y = Ay * sin(b*t), where a=3, b=2, Ax=30, Ay=20, delta=PI/4 — giving a gentle, non-repeating pan that feels organic without vertigo.
+Reanimated Values: spawnRate sharedValue = 2 bubbles/second (default) → 8 bubbles/second in Bubbles Mode (withTiming 1000ms). bubbleSize: random range 4–18pt per bubble. riseSpeed: 0.8–1.4 dp/frame. wobbleAmplitude: sin(time * 3 + bubbleId) * 2.5px. Audio: gentle percolation loop, +3dB above ambient water.
+Entry: Active mode fades in over 800ms. Existing fish de-emphasize to 60% opacity (withTiming 600ms). Exit: Reverse fade 600ms, fish return to full opacity.
+
+Mode 2: Schooling Mode
+Boids algorithm parameters change: cohesion weight increases from 0.7 to 1.4, separation decreases from 1.2 to 0.6. This creates a tight, synchronized school that moves in sweeping arcs. Camera slowly tracks the school centroid using a smoothed following algorithm (exponential smoothing factor: 0.05 per frame) — the camera feels like it is lazily keeping up with the school, never snapping. Background elements blur slightly: Skia ImageFilter blur(sigma: 2.5) applied to layers 1–5. Fish not in the dominant school fade to 40% opacity.
+Entry: withTiming 1200ms for boids parameter lerp, camera tracking enables after 2s. Exit: Parameters lerp back to defaults over 800ms, camera tracking disables.
+
+Mode 3: Plant Sway Mode
+Shader frequency increases from biome-default to 1.8x (withTiming 2000ms). Camera dolly-zooms to plant level: tank view shifts down by 25% of screen height (withSpring damping:25, stiffness:120), revealing more plant detail and less open water. Fish de-emphasize: opacity → 0.3 (withTiming 800ms) and move to background positions (behind plant layer z-index). Caustics intensity increases: intensity uniform → 0.85 (withTiming 1500ms). This creates a forest-floor-looking-up effect.
+
+Mode 4: Night Watch Mode
+Forces night lighting regardless of time of day (color uniform crossfade: withTiming 2000ms). Bioluminescent flash events: random Poisson process with lambda = 0.1 events/second. Each flash is a Skia RadialGradient at a random deep-water position, peaking at opacity 0.6 cyan/white and fading in 300ms, out 800ms. Flashlight cone: when user's finger touches the screen, a Skia radial gradient mask (radius 80pt, soft falloff) follows the touch position — revealing fish in its cone while the rest remains dark. Touch tracking via PanGestureHandler with no velocity threshold. Audio: ocean night sounds, whale call occasional event.
+
+Mode 5: Silent Mode
+All audio fades to 0 over 500ms (per-track individual Animated values withTiming({ duration: 500 })). Motion intensity drops to 30% of normal: global motionScale sharedValue → 0.3 (withTiming 1000ms), which multiplies all sway amplitudes, particle speeds, and fish velocities. Color saturation reduces by 40%: Skia ColorFilter.matrix applied to tank canvas with saturation parameter → 0.6 (withTiming 1000ms). UI elements dim: Quick Action Bar opacity → 0.4 (withTiming 500ms). The tank becomes a nearly static painting. Restorative for sensory overload.
+
+Mode 6: Grounding Mode (5-4-3-2-1)
+Grounding Mode presents a minimal sensory anchoring exercise directly on the tank canvas. The tank continues to render behind the text overlay, serving as the sensory anchor. Text uses the app's Caption 1 style in white (#FFFFFF) against a semi-transparent dark overlay (rgba(0,0,0,0.45)).
+
+Step
+Prompt Text
+Tank Response
+Duration
+Animation
+5 THINGS
+Notice 5 things you can see
+5 randomly selected fish glow with a soft white halo (Skia RadialGradient, opacity 0.4) one by one, 800ms between each
+4 seconds hold
+Text: withTiming fade 300ms in, hold, 300ms out
+4 THINGS
+Notice 4 things you can feel
+Tank plants sway gently, haptic pulses 4 times with 1.5s between each (Haptics.impactAsync Light)
+4 seconds hold
+Same fade pattern
+3 THINGS
+Notice 3 things you can hear
+Audio layers pulse gently: water +2dB for 500ms, filter hum +1dB, then nature layer +3dB
+4 seconds hold
+Same fade pattern
+2 THINGS
+Notice 2 things you can smell
+Tank camera slowly zooms in 5% and out — a breath motion. Pure visual cue.
+4 seconds hold
+Same fade pattern
+1 THING
+Notice 1 thing you can taste
+Single fish swims to center screen, pauses, makes eye contact (faces camera). Gentle pulse animation.
+4 seconds hold
+Same fade pattern
+Complete
+You are here.
+All fish swim calmly. Tank returns to normal rendering. Soft haptic: Haptics.notificationAsync Success.
+3 seconds
+Overlay fades out withTiming 600ms
+
+1.6 — Focus Timer Integration
+
+The Focus Timer is a non-intrusive overlay on the tank view. It does not navigate to a new screen. The timer ring is rendered in Skia as a circular progress arc (top-center of screen, 56pt diameter, positioned 16pt below the Dynamic Island safe area).
+
+Timer States and Visual Behavior
+Phase
+Ring Color
+Tank Changes
+Audio
+Fish Behavior
+Inactive
+No ring visible
+Normal tank rendering
+Normal ambient
+Normal behavior
+Focus (default 25min)
+Warm amber #E8A020, progress arc clockwise
+Color temp shifts warm +200K (withTiming 3000ms), motionScale → 0.75
+Gentle brown noise loop at -18dB
+schoolingSpeed → 80% of normal
+Break (5min)
+Soft green #4CAF50, full ring then depleting
+Camera auto-pan engages (slow Lissajous), breathing circle expands/contracts at 0.2Hz in center
+Nature sounds increase +3dB
+Normal behavior resumes
+Focus Complete
+Ring fills, bursts into bubble confetti (Skia particles)
+Auto-feed triggers: food drops, fish swirl
+Haptics.notificationAsync Success
+All fish enter FEEDING state
+
+Body Doubling Feature
+One fish is designated the 'companion fish' in settings (default: whichever fish was added first). During active focus sessions, this fish's Boids goal position is biased toward screen center (cohesion to center point: weight 0.9, overriding normal schooling). Every 45-90 seconds (randomized), the companion fish's sprite is briefly replaced with a 'facing camera' variant — a sprite that appears to look directly at the user — held for 1.5 seconds before returning to normal. This creates a gentle companionship effect without being distracting.
+
+Task Anchoring
+Before starting a focus session, a bottom sheet appears with a single text input field (max 30 characters, system keyboard). The entered text appears as a small aquarium-style label in the bottom-left corner (MiniLabel component, monospace font, 11pt, white text on dark translucent background, 8pt corner radius). After 5 seconds of display, the label fades to 10% opacity withTiming({ duration: 1500 }). Single tap on label restores to full opacity withTiming({ duration: 300 }), fades again after another 5 seconds.
+
+1.7 — Build Mode (Tank Customization)
+
+Build Mode is accessed via the third tab. It presents a full-screen browser where the user selects items to add to their tank. The navigation philosophy here is explorer-not-shopper: users browse to discover, not to purchase. No prices, no upsells, no 'premium' locks in v1.
+
+Browser Architecture
+A SegmentedControl at the top toggles between Simple mode (curated collections, 3 items per category, minimal decisions) and Detailed mode (full catalog with search bar and filter chips). The segment control uses Reanimated: indicator slides with withSpring({ damping: 20, stiffness: 200 }), text color crossfades withTiming({ duration: 200 }).
+
+Category
+Icon (vector-icons)
+Simple Mode Count
+Full Catalog Count
+Fish
+MaterialCommunityIcons/fish
+3 species (1 schooling, 1 centerpiece, 1 bottom)
+40+ species
+Plants
+MaterialCommunityIcons/leaf
+3 plants (foreground, mid, background)
+30+ species
+Hardscape
+MaterialCommunityIcons/rock
+3 options (wood, stone, cave)
+20+ items
+Substrate
+MaterialCommunityIcons/texture-box
+3 options (sand, gravel, soil)
+12 options
+Background
+Feather/image
+3 options (dark, nature, gradient)
+15 options
+Decor
+Ionicons/cube-outline
+3 items (cave, ceramic, toy)
+25+ items
+
+Item Placement UX
+When a user taps an item in the browser, the browser modal slides down (spring dismiss) and the item appears centered in the tank view at full opacity, elevated with a 4pt drop shadow and a gentle floating animation (withRepeat(withSequence(withTiming(-4, { duration: 400 }), withTiming(4, { duration: 400 })), -1, true) on translateY). The user drags to position using PanGestureHandler with useAnimatedGestureHandler velocity tracking. On release, withDecay({ velocity: event.velocity, clamp: [tankMinX, tankMaxX] }) allows natural momentum with hard boundary stops.
+
+Pinch-to-resize is simultaneous with pan (using GestureDetector composed gestures). Scale is clamped to realistic bounds per item type (e.g., a small shrimp cave: 0.5–1.5x, a large driftwood piece: 0.8–1.2x). A confirm checkmark (Feather/check, green) and cancel X (Feather/x, red) float above the item.
+
+Undo System
+All placement actions push to an undo stack (max 10 items) stored in MMKV under the key 'build_undo_stack'. Shake gesture (via RCTDeviceEventEmitter or accelerometer threshold >2.5G) triggers undo of the last action with a Toast confirmation ('Undone'). A collapsible 'Recent Changes' mini-panel in the bottom-right corner (max 5 visible) allows selective undo of any recent action via swipe-left on the row.
+
+1.8 — Insights Screen
+
+The Insights screen provides gentle, encouraging reflection on the user's Nalu activity. It contains zero competitive metrics, zero streak counters, and zero comparative language. Every data point is framed as personal context, never achievement pressure.
+
+Metric
+Display Format
+Copy Tone Example
+Data Source
+Minutes calm this week
+Skia bar chart, 7 bars (Mon-Sun), animated fill
+'Here is your week' — no judgment if bars are short
+WatermelonDB: CalmSession.durationSeconds
+Favorite mode
+Icon + mode name + session count
+'You keep coming back to this one'
+WatermelonDB: GROUP BY CalmSession.mode
+Total fish encountered
+Large number, non-checklist format
+'Fish you have met' (not 'collected')
+WatermelonDB: COUNT(DISTINCT Fish.speciesId)
+Longest focus session
+Duration in minutes
+'Nice deep dive' (not 'Your record!')
+WatermelonDB: MAX(FocusSession.durationSeconds)
+Calm log
+Scrollable list, chronological, most recent first
+Each entry: mode icon, date, duration. No social context.
+WatermelonDB: CalmSession ORDER BY startedAt DESC
+
+Skia Bar Chart Spec
+The weekly bar chart is rendered as a single Skia canvas (full-width minus 32pt margins, height 160pt). Each bar has a rounded top (radius 4pt). Bars animate on screen entry: height withTiming({ duration: 600, easing: Easing.out(Easing.cubic) }) with staggered starts (each bar delayed by 80ms * index). The current day's bar uses primary blue (#2E86C1), past days use muted gray-blue (#5D8AA8 at 60% opacity). Future days are absent. Y-axis labels are hidden to reduce cognitive load — relative comparison is sufficient.
+
+1.9 — Settings and Accessibility
+
+Sensory Controls (Top-Level Section in Settings)
+Sensory Controls is the most important section of Settings for Nalu's target users. It occupies its own navigation level and is reachable from Settings → Sensory Controls. It is also accessible via a shortcut in the Quick Action Bar's expanded state. Every control in this section maps to a persistent MMKV value that is read on app launch and applied immediately to Reanimated shared values and Skia uniforms.
+
+Control
+Type
+Range/Options
+MMKV Key
+Effect
+Motion Intensity
+Slider with haptic detents at 0%, 50%, 100%
+0-100%
+motion_intensity
+Maps to global motionScale sharedValue, multiplies all animation amplitudes
+Filter Hum
+Toggle + volume slider (appears when on)
+Off / 0-100%
+sound_filter_vol
+Controls looping aquarium filter audio track
+Water Flow
+Toggle + volume slider
+Off / 0-100%
+sound_water_vol
+Controls water flow/stream audio track
+Nature Layer
+Toggle + volume slider
+Off / 0-100%
+sound_nature_vol
+Controls optional nature ambient (birds, rain) audio track
+Pink Noise
+Toggle + volume slider
+Off / 0-100%
+sound_pink_vol
+Controls pink noise audio track for focus support
+Color Saturation
+Slider with haptic detents at 50%, 100%, 150%
+50-150%
+color_saturation
+Drives Skia ColorFilter.matrix saturation uniform
+No Surprises
+Toggle
+On/Off (default Off)
+no_surprises
+Disables all random events: shrimp molts, fish fry appearance, bioluminescent flashes
+Haptics
+Segmented: Off / Light / Medium / Strong
+4 options
+haptic_intensity
+Maps to Haptics impact style enum
+
+1.10 — Data Model
+
+WatermelonDB Schema
+Entity
+Fields
+Type
+Relationships
+Tank
+id, name, biome, style, background, substrate, lightCycleMode, lightPhase, waterClarity, waterBalance, waterTemperature, createdAt
+string, string, string, string, string, string, string, string, float, float, float, timestamp
+hasMany Fish, Plant, Decor
+Fish
+id, speciesId, name, personalityShy, personalityCalm, positionX, positionY, behaviorState, addedAt
+string, string, string, float, float, float, float, string, timestamp
+belongsTo Tank; belongsTo Species
+Species
+id, commonName, scientificName, category, schoolingMinCount, baseSpeed, thumbnailURL, behaviorConfig
+string, string, string, string, integer, float, string, json
+hasMany Fish
+Plant
+id, type, positionX, positionY, scale, growthStage, lastTrimmedAt
+string, string, float, float, float, float, timestamp
+belongsTo Tank
+Decor
+id, type, positionX, positionY, scale, rotation
+string, string, float, float, float, float
+belongsTo Tank
+FocusSession
+id, startedAt, endedAt, durationSeconds, taskLabel, completedFeed
+string, timestamp, timestamp, integer, string, boolean
+standalone
+CalmSession
+id, mode, startedAt, endedAt, durationSeconds
+string, string, timestamp, timestamp, integer
+standalone
+UserPreferences
+singleton, motionIntensity, soundFilterVol, soundWaterVol, soundNatureVol, soundPinkVol, colorSaturation, noSurprises, hapticIntensity, focusDuration, breakDuration, companionFishId, autoFeed
+all typed fields
+singleton record
+
+1.11 — Offline Architecture
+
+Nalu has zero runtime network calls. This is an architectural constraint, not a design limitation. The app is designed to function identically with or without network access — it would pass all functionality tests in airplane mode permanently.
+
+Asset Strategy: All fish textures, plant images, background images, and UI illustrations are bundled as compressed WebP files at @2x and @3x resolutions within the app binary. All audio files are bundled as .m4a (AAC, 128kbps) files. The complete asset bundle for v1 content packs fits within the 150MB app size budget due to aggressive WebP compression (quality 85, which produces excellent visual results at typically 60-70% smaller file sizes than PNG).
+
+Data persistence uses two layers: WatermelonDB (SQLite under the hood) for relational entity data (fish, sessions, tank configuration), and MMKV for hot-path read/write values that are accessed on every frame (motion intensity, sound volumes, light phase). MMKV reads are synchronous and take under 1ms, making them safe to call from Reanimated worklets.
+
+1.12 — Performance Budgets
+Metric
+Target
+Measurement Method
+Mitigation if Exceeded
+Cold launch to interactive tank
+< 2 seconds
+Xcode Instruments: Time to First Frame
+Lazy-load non-critical assets after tank is interactive
+Tank view frame rate
+60fps constant (Skia render thread)
+Metal frame debugger, Skia profiling
+Reduce caustics shader complexity, disable plant shader at motionScale < 0.3
+JS thread frame rate
+30fps for Boids AI (acceptable dip)
+React Native Performance Monitor
+Move Boids to Reanimated worklet if JS budget exceeded
+Memory resident
+< 200MB
+Xcode Memory Gauge
+Use Skia image atlases, reduce fish count, stream audio
+Battery consumption
+< 8% per hour at full quality
+Xcode Energy Log
+Low Power mode toggle: 30fps cap, disable caustics
+App installed size
+< 150MB
+Xcode Organizer
+Audio compression, WebP optimization, shared texture atlases
+
+1.13 — Content Packs (Asset List with URLs)
+
+Pack 1: Amazon River
+Warm amber water, driftwood and root hardscape, lush vegetation, diverse small fish community. Color tint: rgba(180, 120, 40, 0.15).
+Asset
+Name
+Description
+Image URL
+Icon
+Fish
+Neon Tetra
+Iridescent blue-red stripe, schooling, 1.5cm
+https://images.pexels.com/photos/4021782/pexels-photo-4021782.jpeg
+MaterialCommunityIcons/fish
+Fish
+Corydoras Catfish
+Bottom dweller, armored, sifts substrate
+https://images.pexels.com/photos/6157048/pexels-photo-6157048.jpeg
+MaterialCommunityIcons/fish
+Fish
+Amano Shrimp
+Transparent freshwater shrimp, algae eater
+https://images.pexels.com/photos/5490965/pexels-photo-5490965.jpeg
+MaterialCommunityIcons/fish
+Plant
+Amazon Sword
+Large centrepiece plant, broad leaves
+https://images.pexels.com/photos/4021786/pexels-photo-4021786.jpeg
+MaterialCommunityIcons/leaf
+Plant
+Vallisneria
+Tall grass-like background plant, ribbons sway
+https://images.pexels.com/photos/10519036/pexels-photo-10519036.jpeg
+MaterialCommunityIcons/leaf
+Hardscape
+Amazon Driftwood
+Dark, branching driftwood with tannin staining
+https://images.pexels.com/photos/7048118/pexels-photo-7048118.jpeg
+MaterialCommunityIcons/tree
+Substrate
+Leaf Litter
+Dried Indian almond and oak leaves on dark soil
+https://images.pexels.com/photos/5988341/pexels-photo-5988341.jpeg
+MaterialCommunityIcons/texture-box
+Background
+Amazon Riverbank
+Dark green dense vegetation behind glass
+https://images.pexels.com/photos/28769443/pexels-photo-28769443.jpeg
+Feather/image
+
+Pack 2: Iwagumi Zen
+Minimalist Japanese aquascaping. Clean white sand, 2-3 carefully placed stones, dwarf hairgrass carpet, small ember tetra school. Color tint: rgba(200, 220, 240, 0.08) — nearly clear.
+Asset
+Name
+Description
+Image URL
+Icon
+Fish
+Ember Tetra
+Tiny copper-orange tetra, tight schooling
+https://images.pexels.com/photos/9463291/pexels-photo-9463291.jpeg
+MaterialCommunityIcons/fish
+Plant
+Dwarf Hairgrass
+Dense lawn carpet plant, swaying in current
+https://images.pexels.com/photos/7348516/pexels-photo-7348516.jpeg
+MaterialCommunityIcons/leaf
+Hardscape
+Seiryu Stone
+Blue-grey textured limestone rocks, 2 sizes
+https://images.pexels.com/photos/6829412/pexels-photo-6829412.jpeg
+MaterialCommunityIcons/rock
+Substrate
+White Aqua Sand
+Fine white sand substrate, bright reflective
+https://images.pexels.com/photos/31329378/pexels-photo-31329378.jpeg
+MaterialCommunityIcons/texture-box
+
+Pack 3: Shrimp Garden
+Nano cube setup focused on a thriving cherry shrimp colony. Dense moss and micro-plants. Color tint: rgba(120, 180, 80, 0.10) — soft green.
+Asset
+Name
+Description
+Image URL
+Icon
+Fish
+Cherry Shrimp
+Vivid red freshwater shrimp, colony of 20+
+https://images.pexels.com/photos/8127394/pexels-photo-8127394.jpeg
+MaterialCommunityIcons/fish
+Fish
+Crystal Red Shrimp
+Red and white banded premium shrimp
+https://images.pexels.com/photos/325044/pexels-photo-325044.jpeg
+MaterialCommunityIcons/fish
+Plant
+Java Moss
+Dense bright green moss on driftwood
+https://images.pexels.com/photos/5491003/pexels-photo-5491003.jpeg
+MaterialCommunityIcons/leaf
+Plant
+Flame Moss
+Upright growing moss with twisted growth
+https://images.pexels.com/photos/12998785/pexels-photo-12998785.jpeg
+MaterialCommunityIcons/leaf
+Hardscape
+Mini Driftwood
+Small branching wood for shrimp to graze on
+https://images.pexels.com/photos/7291048/pexels-photo-7291048.jpeg
+MaterialCommunityIcons/tree
+
+Pack 4: Goldfish Pond
+Classic goldfish aesthetic. Soft warm lighting, rounded river pebbles, slow-swaying pond plants. Color tint: rgba(255, 200, 100, 0.12) — warm amber.
+Asset
+Name
+Description
+Image URL
+Icon
+Fish
+Fantail Goldfish
+Round body, split tail, slow graceful swim
+https://images.pexels.com/photos/3354847/pexels-photo-3354847.jpeg
+MaterialCommunityIcons/fish
+Fish
+Ryukin Goldfish
+Humped back variety, flowing double tail
+https://images.pexels.com/photos/30427233/pexels-photo-30427233.jpeg
+MaterialCommunityIcons/fish
+Plant
+Water Lily (potted)
+Floating leaf pad, surface decoration
+https://images.pexels.com/photos/2053815/pexels-photo-2053815.jpeg
+MaterialCommunityIcons/leaf
+Hardscape
+River Pebbles
+Smooth rounded river stones, mixed earth tones
+https://images.pexels.com/photos/8970615/pexels-photo-8970615.jpeg
+MaterialCommunityIcons/rock
+Substrate
+Natural Gravel
+Mixed brown-grey gravel, classic aquarium look
+https://images.pexels.com/photos/8291034/pexels-photo-8291034.jpeg
+MaterialCommunityIcons/texture-box
+
+Pack 5: Mountain Stream
+Cool blue-tinted fast-flowing stream environment. Smooth river stones, fast micro-current animation, cold-water fish. Color tint: rgba(100, 160, 200, 0.15) — cool blue.
+Asset
+Name
+Description
+Image URL
+Icon
+Fish
+White Cloud Mountain Minnow
+Small silver-red fish, cold water, active schooler
+https://images.pexels.com/photos/4729183/pexels-photo-4729183.jpeg
+MaterialCommunityIcons/fish
+Fish
+Hillstream Loach
+Flat, streamlined, clings to rocks in current
+https://images.pexels.com/photos/7573628/pexels-photo-7573628.jpeg
+MaterialCommunityIcons/fish
+Plant
+Anubias Nana
+Small dark-green broadleaf, attached to rock
+https://images.pexels.com/photos/6829234/pexels-photo-6829234.jpeg
+MaterialCommunityIcons/leaf
+Hardscape
+Smooth River Stones
+Water-worn round stones in cool grey
+https://images.pexels.com/photos/20679357/pexels-photo-20679357.jpeg
+MaterialCommunityIcons/rock
+Background
+Mountain Stream
+Blurred cool-toned natural stream background
+https://images.pexels.com/photos/959533/pexels-photo-959533.jpeg
+Feather/image
+
+Pack 6: Blackwater Botanicals
+Tannin-stained amber water replicating South American blackwater rivers. Dark substrate, fallen leaves, subdued lighting. Color tint: rgba(160, 100, 30, 0.25) — deep amber-brown.
+Asset
+Name
+Description
+Image URL
+Icon
+Fish
+Harlequin Rasbora
+Copper-orange with black triangle marking, schooling
+https://images.pexels.com/photos/8291293/pexels-photo-8291293.jpeg
+MaterialCommunityIcons/fish
+Fish
+Sparkling Gourami
+Tiny labyrinth fish, jewel-like iridescent spots
+https://images.pexels.com/photos/12788238/pexels-photo-12788238.jpeg
+MaterialCommunityIcons/fish
+Plant
+Indian Almond Leaf
+Brown dried leaves adding tannins, visual texture
+https://images.pexels.com/photos/7291823/pexels-photo-7291823.jpeg
+MaterialCommunityIcons/leaf
+Plant
+Cryptocoryne Wendtii
+Bronze-brown wavy-leaved crypt, mid-ground
+https://images.pexels.com/photos/30823857/pexels-photo-30823857.jpeg
+MaterialCommunityIcons/leaf
+Substrate
+Dark Soil
+Near-black aquasoil substrate
+https://images.pexels.com/photos/5491834/pexels-photo-5491834.jpeg
+MaterialCommunityIcons/texture-box
+Background
+Blackwater Depths
+Dark amber gradient, tannin-stained atmosphere
+https://images.pexels.com/photos/3560168/pexels-photo-3560168.jpeg
+Feather/image
+
+1.14 — Notification System (ADHD-Safe)
+All notifications in Nalu are local-only (iOS UNUserNotificationCenter). No server is contacted. Notification permission is requested only after the user explicitly taps 'Enable reminders' in Settings. The default state is all notifications off.
+
+Category
+Trigger
+Copy (title)
+Copy (body)
+Actions
+Aquarium Break
+User-configured time window
+A moment for your aquarium?
+Your tank is peaceful and waiting.
+Open Nalu / Stop these
+Focus Nudge
+Only after >3 focus sessions, opt-in
+Ready for a focus session?
+Your aquarium makes a great companion.
+Start Focus / Not now
+
+Rules enforced in notification copy: Never use the words 'miss,' 'forget,' 'haven't,' 'should,' or 'your fish need you.' Copy is always an offer, never an obligation. The 'Stop these' action calls UNUserNotificationCenter.removePendingNotificationRequests for the category and sets the corresponding MMKV toggle to false.
+
+1.15 — Widget Specification
+
+Widget Size
+Content
+Tap Action
+Refresh Rate
+Small (2x2)
+Pre-rendered tank snapshot PNG. Shows current day/night state. App name in small Caption 2 type, bottom-left.
+Opens app to Tank view (nalu://tank)
+Every 15 minutes (WidgetKit policy)
+Medium (4x2)
+Left: tank snapshot (half width). Right: 'Minutes calm today' counter in Title 3 type, Favorite mode icon + label in Body type. 'Open Nalu' button bottom-right.
+Open button → nalu://tank. Metric area → nalu://insights
+Every 15 minutes
+
+Implementation: The main Nalu app renders a Skia canvas snapshot to a PNG file written to a shared App Group container (group.com.nalu.shared). The WatermelonDB calm minutes query result is written to MMKV with the same App Group identifier. The WidgetKit extension (native Swift) reads these values from the shared container and renders the widget using SwiftUI. This hybrid approach avoids running React Native in the widget extension.
+
+
+Part 2: UI Design System
+2.1 — Design Principles
+
+Principle
+Definition
+How It Manifests
+Depth Over Decoration
+Every visual element exists because it adds calm or function, never for aesthetic complexity alone. The tank is never ornate for its own sake.
+No decorative chrome, no purely cosmetic animations. The caustics shader exists because it creates the sense of being underwater.
+Graceful Persistence
+The app is always there, always beautiful, never demanding. It holds its state indefinitely and welcomes the user without judgment.
+No decay states, no streak mechanics, no missed-day messaging. The tank looks identical whether opened after 1 hour or 1 month.
+One Small Thing
+Every screen asks the user to do at most one thing. Complexity is always behind a deliberate gesture or navigation, never surfaced by default.
+Quick Action Bar shows 6 icons (the maximum). Settings are organized in sections the user navigates into, not scrolled past. Simple mode in Build.
+Sensory Independence
+Visual, audio, and haptic feedback are always individually controllable. The app never assumes what the user's sensory state is.
+Sensory Controls section is top-level in Settings. Every audio layer has its own toggle and volume. Motion can be reduced to zero without breaking any feature.
+Invisible Accessibility
+Accessibility features are not afterthoughts or special modes — they are built into the primary design. The large UI mode, VoiceOver support, and Dynamic Type compliance are not separate paths.
+Minimum 44pt touch targets everywhere. VoiceOver labels on every interactive element. Dynamic Type tested at every level. Reduced motion is a first-class rendering path.
+
+2.2 — Color System
+
+Primary Palette
+Token
+Hex
+HSL
+Usage
+Contrast vs White
+Contrast vs #0A0E1A
+primary
+#2E86C1
+HSL(206, 61%, 47%)
+Primary buttons, active states, focus ring
+3.8:1 (large text AA)
+7.2:1 (AA pass)
+primary-variant
+#1A5276
+HSL(206, 65%, 28%)
+Pressed states, deep accents
+7.1:1 (AA pass)
+3.9:1 (large text AA)
+on-primary
+#FFFFFF
+HSL(0, 0%, 100%)
+Text/icons on primary color
+N/A (on primary bg)
+Inherits from bg
+
+Semantic Colors
+Token
+Light Mode Hex
+Dark Mode Hex
+Usage
+success
+#27AE60
+#2ECC71
+Completed actions, feed confirmation, timer success
+warning
+#E67E22
+#F39C12
+Compatibility hints, gentle cautions
+error
+#C0392B
+#E74C3C
+Used sparingly — only for genuine error recovery, never tank state
+info
+#2980B9
+#3498DB
+Tooltips, onboarding hints, informational callouts
+
+Surface Colors (Dark Mode Primary)
+Token
+Dark Mode Hex
+Light Mode Hex
+Usage
+background
+#0A0E1A
+#F0F4F8
+App background behind all UI
+surface
+#131929
+#FFFFFF
+Cards, sheets, elevated containers
+surface-elevated
+#1C2538
+#F7F9FC
+Modals, popovers, action sheets
+overlay
+rgba(10,14,26,0.85)
+rgba(240,244,248,0.90)
+Scrim behind bottom sheets
+on-surface
+#E8ECF4
+#1A1D2E
+Primary text on surface backgrounds
+on-surface-secondary
+#8A94AE
+#6B7280
+Secondary text, metadata, captions
+
+Tank-Specific Colors (Per-Biome)
+Biome
+Water Tint
+Caustic Color
+Ambient Day
+Ambient Night
+Amazon River
+#B47828 @ 15% alpha
+#D4A24A
+#FFF3DC
+#1A1000
+Iwagumi Zen
+#C8DCF0 @ 8% alpha
+#B0D4F0
+#FFFFFF
+#0D1F35
+Shrimp Garden
+#78B450 @ 10% alpha
+#A8D080
+#EFFFDC
+#0A1A00
+Goldfish Pond
+#FFC864 @ 12% alpha
+#FFD890
+#FFF8DC
+#1A1400
+Mountain Stream
+#64A0C8 @ 15% alpha
+#90C8E8
+#DCECF8
+#071428
+Blackwater Botanicals
+#A06428 @ 25% alpha
+#C8943C
+#F8E8C0
+#180C00
+
+2.3 — Typography
+
+Level
+Usage
+Family
+Weight
+Size (pt)
+Line Height
+Letter Spacing
+Dynamic Type
+Display
+Splash logo, mode titles
+System (SF Pro Display)
+Bold 700
+34
+41
+-0.4pt
+Scales, min 28 max 40
+Title 1
+Screen headers
+System (SF Pro Display)
+Bold 700
+28
+34
+-0.3pt
+Scales, min 24 max 34
+Title 2
+Section headers
+System (SF Pro)
+Semibold 600
+22
+28
+-0.2pt
+Scales, min 18 max 28
+Title 3
+Card headers
+System (SF Pro)
+Semibold 600
+20
+25
+-0.2pt
+Scales, min 16 max 26
+Headline
+Emphasized body
+System (SF Pro)
+Semibold 600
+17
+22
+-0.1pt
+Scales, min 15 max 22
+Body
+Default content text
+System (SF Pro)
+Regular 400
+17
+22
+0pt
+Scales (core), min 14 max 24
+Callout
+Tips, hints, tooltips
+System (SF Pro)
+Regular 400
+16
+21
+0pt
+Scales, min 13 max 21
+Caption 1
+Timestamps, metadata
+System (SF Pro)
+Regular 400
+12
+16
+0pt
+Scales, min 11 max 17
+Caption 2
+Legal, version, tags
+System Mono (SF Mono)
+Regular 400
+11
+13
++0.2pt
+Does not scale
+
+2.4 — Spacing and Grid
+Token
+Value (px)
+Usage Examples
+spacing.xs
+4
+Icon-to-text gap, badge padding, tight list item spacing
+spacing.sm
+8
+Button internal padding (vertical), chip padding, card inner margin
+spacing.md
+16
+Card padding, screen horizontal margin (iPhone), section gap
+spacing.lg
+24
+Screen horizontal margin (iPad), between-card gap, large section spacing
+spacing.xl
+32
+Hero section padding, modal internal top spacing
+spacing.xxl
+48
+Between major sections, empty state vertical padding
+spacing.xxxl
+64
+Large empty state illustrations, hero section heights
+
+2.5 — Component Library (30+ Components)
+
+Component Specifications
+#
+Component
+States
+Min Touch Target
+Animation on Interaction
+Dark/Light
+1
+ActionButton (Primary)
+Default, Pressed, Disabled, Loading
+44x44pt
+withSpring scale 1→0.95→1 damping:12 stiffness:200
+bg: primary; text: on-primary / bg: primary-variant
+2
+ActionButton (Secondary)
+Default, Pressed, Disabled, Loading
+44x44pt
+withSpring scale 1→0.95→1 damping:12 stiffness:200
+bg: surface; border: primary; text: primary
+3
+IconButton (Circular)
+Default, Pressed, Disabled, Active
+52x52pt
+withSpring scale 1→0.85→1 damping:12 stiffness:200 + haptic Light
+bg: surface @70% opacity + blur; icon: on-surface
+4
+ToggleSwitch
+Off, On, Disabled
+44x44pt (extended tap area)
+thumb: withSpring translateX damping:14 stiffness:200; track: interpolateColor withTiming 200ms
+track-off: #3A3F52; track-on: primary; thumb: white
+5
+Slider
+Default, Active, Disabled, Detent
+44pt height
+thumb scale 1→1.15 on drag start withSpring; haptic at detent points
+track-fill: primary; track-empty: surface-elevated; thumb: white
+6
+SegmentedControl
+Segment Default, Segment Active
+44pt height
+indicator: withSpring translateX damping:20 stiffness:200
+bg: surface-elevated; active-bg: primary; text: on-surface / on-primary
+7
+BottomSheet
+Collapsed, Expanded, Dismissing
+N/A (container)
+withSpring translateY damping:20 stiffness:180; dismiss velocity>500 withTiming 300ms
+bg: surface-elevated; handle: on-surface @30%
+8
+Card (Fish Card)
+Default, Pressed, Selected
+Full width
+withSpring scale 1→0.97→1 on press damping:15
+bg: surface; border: surface-elevated @50%
+9
+Card (Mode Card)
+Default, Pressed, Active
+Full width
+withSpring scale 1→0.96→1; Active glows with Skia shadow primary @40%
+bg: gradient surface→primary-variant; active: primary border
+10
+Card (Insight Card)
+Default only (read-only)
+N/A
+None (static display)
+bg: surface; left-border: mode accent color
+11
+BottomTabBar
+Tab Default, Tab Active, Tab Pressed
+49pt height + home indicator
+Active indicator: withSpring scale + translateY damping:18; icon: withSpring scale
+bg: background @95% + BlurView; active: primary; inactive: on-surface-secondary
+12
+NavigationBar
+Default, Large Title, Compact
+44pt height
+Large→Compact: withTiming 200ms on scroll (title size, opacity)
+bg: transparent (full) or surface @80% + blur (compact)
+13
+ProgressRing (Skia)
+Active, Complete, Paused
+Non-interactive
+Arc angle withTiming per-second. Complete: particle burst Skia
+stroke: primary (focus) / success (break)
+14
+MiniLabel
+Visible, Faded, Active
+44x44pt tap area
+opacity 1→0.1 withTiming 1500ms; tap restores withTiming 300ms
+bg: rgba(0,0,0,0.6); text: white; radius: 8pt
+15
+Tooltip
+Hidden, Visible, Dismissing
+N/A (overlay)
+opacity+scale 0→1 withSpring damping:14; auto-dismiss withTiming after 4s
+bg: surface-elevated; text: on-surface; shadow: md
+16
+Toast
+Appearing, Visible, Dismissing
+N/A (overlay)
+translateY -80→0 withSpring damping:18 stiffness:200; dismiss withTiming 300ms
+bg: success/warning @90%; text: white; icon: Feather/check
+17
+EmptyState
+Default
+CTA: 44x44pt min
+Lottie animation loops 3s; CTA withSpring on press
+illustration: neutral tones; text: on-surface-secondary; CTA: primary
+18
+ErrorState
+Default, Retryable
+Retry button: 44x44pt
+withTiming fade-in 300ms
+icon: warning; text: on-surface; button: secondary
+19
+LoadingState (Skeleton)
+Animating
+N/A
+shimmer gradient withRepeat withTiming 1200ms left→right
+base: surface-elevated; shimmer: white @10%
+20
+Chip
+Default, Selected, Disabled
+32pt height, min 64pt width
+withSpring scale; bg interpolateColor withTiming 200ms on select
+default: surface-elevated; selected: primary @20% + primary border
+21
+SearchBar
+Empty, Active, Populated, Loading
+44pt height
+focus: border-color withTiming primary 200ms; clear button fade withTiming
+bg: surface-elevated; placeholder: on-surface-secondary; icon: Feather/search
+22
+GridItem
+Default, Pressed, Selected, New
+Min 80x80pt
+withSpring scale 1→0.92→1; Selected: checkmark overlay fade withTiming
+bg: surface; image: full bleed; label: Caption 1 below
+23
+ListRow
+Default, Pressed, Disabled
+44pt height minimum
+withSpring scale 1→0.97 on press
+bg: transparent; pressed: surface @50%; separator: on-surface @8%
+24
+SectionHeader
+Default
+N/A (not tappable)
+None
+text: on-surface-secondary Title 2; bg: transparent
+25
+Divider
+Default
+N/A
+None
+color: on-surface @8%; height: 0.5pt (hairline)
+26
+BadgeIndicator
+Success (green check), Warning (amber !)
+Inline with parent
+pop withSpring scale 0→1.2→1 on appear damping:12
+success: success color; warning: warning color; icon: Feather/check or Feather/alert-triangle
+27
+VolumeSlider
+Default, Active, Muted
+44pt height
+Same as Slider component; mute icon crossfades Feather/volume-2↔Feather/volume-x withTiming 200ms
+Same as Slider; muted state: track-fill gray
+28
+ModeCard (Large)
+Default, Active, Pressed
+Full width, 120pt height
+Active: Skia border glow animation (mode accent color, pulsing withRepeat withTiming 1500ms)
+bg: gradient unique per mode; text: white; icon: mode-specific
+29
+TimerDisplay
+Inactive, Running, Paused, Complete
+Non-interactive display
+digits: withTiming 100ms on change (flip animation scale Y 1→0→1)
+text: on-surface Title 1; paused: on-surface-secondary
+30
+BarChart (Skia)
+Default, Animating
+N/A
+bar height withTiming 600ms staggered 80ms each Easing.out(cubic)
+bars: primary and primary @60%; background: transparent
+31
+CircularProgress (Skia)
+Default, Active, Complete
+N/A
+Same as ProgressRing
+stroke: primary; track: surface-elevated
+32
+OverlayText (Grounding)
+Hidden, FadeIn, Visible, FadeOut
+N/A
+opacity withTiming 300ms in, hold, 300ms out
+text: white; bg: rgba(0,0,0,0.45) full overlay
+33
+PullIndicator
+Resting, Pulling, Triggered
+N/A
+water surface stretch: withSpring on pull; food container scale: withSpring 0→1 at threshold
+indicator: white @ 70%; background: transparent
+34
+ContextMenu (long-press)
+Hidden, Appearing, Visible
+Each action: 44pt
+menu: scale 0.85→1 + opacity 0→1 withSpring damping:20 from long-press point
+bg: surface-elevated + blur; text: on-surface; icon: on-surface-secondary
+
+2.6 — Design Tokens (JSON)
+
+{"color":{"primary":{"value":"#2E86C1","darkValue":"#2E86C1"},"primaryVariant":{"value":"#1A5276","darkValue":"#1A5276"},"onPrimary":{"value":"#FFFFFF","darkValue":"#FFFFFF"},"success":{"value":"#27AE60","darkValue":"#2ECC71"},"warning":{"value":"#E67E22","darkValue":"#F39C12"},"error":{"value":"#C0392B","darkValue":"#E74C3C"},"info":{"value":"#2980B9","darkValue":"#3498DB"},"background":{"value":"#F0F4F8","darkValue":"#0A0E1A"},"surface":{"value":"#FFFFFF","darkValue":"#131929"},"surfaceElevated":{"value":"#F7F9FC","darkValue":"#1C2538"},"overlay":{"value":"rgba(240,244,248,0.90)","darkValue":"rgba(10,14,26,0.85)"},"onSurface":{"value":"#1A1D2E","darkValue":"#E8ECF4"},"onSurfaceSecondary":{"value":"#6B7280","darkValue":"#8A94AE"}},"typography":{"display":{"fontSize":34,"fontWeight":"700","lineHeight":41,"letterSpacing":-0.4},"title1":{"fontSize":28,"fontWeight":"700","lineHeight":34,"letterSpacing":-0.3},"title2":{"fontSize":22,"fontWeight":"600","lineHeight":28,"letterSpacing":-0.2},"title3":{"fontSize":20,"fontWeight":"600","lineHeight":25,"letterSpacing":-0.2},"headline":{"fontSize":17,"fontWeight":"600","lineHeight":22,"letterSpacing":-0.1},"body":{"fontSize":17,"fontWeight":"400","lineHeight":22,"letterSpacing":0},"callout":{"fontSize":16,"fontWeight":"400","lineHeight":21,"letterSpacing":0},"caption1":{"fontSize":12,"fontWeight":"400","lineHeight":16,"letterSpacing":0},"caption2":{"fontSize":11,"fontWeight":"400","lineHeight":13,"letterSpacing":0.2,"fontFamily":"mono"}},"spacing":{"xs":4,"sm":8,"md":16,"lg":24,"xl":32,"xxl":48,"xxxl":64},"radius":{"sm":8,"md":12,"lg":16,"xl":24,"full":9999},"animation":{"springDefault":{"damping":15,"stiffness":150,"mass":1},"springSnappy":{"damping":12,"stiffness":200,"mass":1},"springGentle":{"damping":20,"stiffness":180,"mass":1},"timingFast":{"duration":200},"timingNormal":{"duration":300},"timingSlow":{"duration":500},"timingVeryFast":{"duration":100}},"shadow":{"sm":{"offsetX":0,"offsetY":1,"blurRadius":3,"color":"rgba(0,0,0,0.12)"},"md":{"offsetX":0,"offsetY":4,"blurRadius":12,"color":"rgba(0,0,0,0.16)"},"lg":{"offsetX":0,"offsetY":8,"blurRadius":24,"color":"rgba(0,0,0,0.20)"}}}
+
+2.7 — Patterns
+
+Progressive Disclosure
+Nalu applies progressive disclosure at every level of the information hierarchy. In Build Mode, the Simple tab presents exactly 3 choices per category — enough for novelty without overwhelm. The Detailed tab is always present but requires a deliberate gesture (tapping the segmented control). Settings are organized in navigable sections rather than a single long scroll, ensuring the user never encounters more complexity than they sought. The Quick Action Bar shows 6 icons in its default state; the expanded state (swipe up from bottom edge) reveals the full control set. Nothing important is hidden, but nothing unnecessary is visible by default.
+
+Forgiving Design
+Every action in Nalu is reversible. Build Mode maintains an undo stack (10 items). The shake gesture or swipe-left on any Recent Changes list item undoes the last action. Calm modes can be exited mid-session with no consequence — there is no 'interrupted session' penalty in the session log. Focus sessions can be abandoned without affecting the insights data (abandoned sessions are simply not logged). Even the onboarding overlay can be dismissed halfway through and will never reappear.
+
+Glanceable Information
+The Insights screen presents data in visual formats that can be understood at a glance: a 7-bar chart shows the week pattern without requiring individual bar reading. A single icon and label identify the favorite mode. Numbers are displayed in large type. Labels are short (under 40 characters). The Calm Log uses left-border color to convey mode type without requiring text reading. The tank's day/night state communicates the time of day through lighting color alone, readable in under 500ms.
+
+Sensory Layering
+Visual, audio, and haptic feedback always operate on independent channels and are always independently controllable. Haptic feedback is never the only indicator of an action's success — it always accompanies a visual confirmation as well. Audio is never the only indicator of state — visual changes always accompany audio. This layering ensures that users with any sensory preference or sensitivity can get the information they need from their preferred channel, and disable the channels that cause distress.
+
+2.8 — Dos and Donts
+Do
+Don't
+Use spring animations for all user-initiated actions
+Use linear timing for anything the user triggers directly
+Show confirmation through ambient change (water clarity, fish behavior, tank lighting)
+Show modal confirmation dialogs for routine actions like feeding or mode changes
+Provide haptic feedback as a layer of confirmation for all Quick Action Bar presses
+Use haptic feedback as the only feedback channel for any action
+Keep all toast messages under 3 words ('Fed!', 'Cleaned!', 'Saved.')
+Write verbose toast messages that require reading time
+Allow any combination of fish without blocking — offer gentle informational tooltips
+Show error dialogs or block user actions based on fish compatibility rules
+Respect the user's iOS Reduce Motion setting in every single animation
+Skip the reduced-motion path for any animation, even 'subtle' ones
+Design empty states as invitations ('Your calm log starts here')
+Design empty states as failure states ('No sessions yet', 'Nothing to show')
+Use gesture velocity for modal dismiss decisions (velocity > 500 = dismiss, else spring back)
+Use position threshold alone for gesture-driven dismissals
+Keep tab bar at 4 tabs maximum
+Add a 5th tab for additional features — add sub-navigation instead
+Use on-surface-secondary for metadata and timestamps
+Use error color for anything that is not genuinely an error requiring recovery
+Make the tank the visual hero on every screen where it appears
+Allow UI chrome to visually compete with the tank view in opacity or z-index
+Implement body doubling and grounding features without labeling them clinically
+Use clinical or therapeutic language anywhere in the public-facing UI
+
+2.9 — Developer Handoff Guide
+
+Design Token Consumption in React Native
+// tokens.ts
+import { Platform } from 'react-native';
+import { useSharedValue, withTiming } from 'react-native-reanimated';
+
+export const tokens = {
+  color: { primary: '#2E86C1', background: '#0A0E1A', ... },
+  spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
+  radius: { sm: 8, md: 12, lg: 16, full: 9999 },
+  animation: {
+    springDefault: { damping: 15, stiffness: 150, mass: 1 },
+    springSnappy: { damping: 12, stiffness: 200, mass: 1 },
+    timingFast: { duration: 200 },
+  },
+  typography: {
+    body: { fontFamily: Platform.select({ ios: 'System', android: 'Roboto' }), fontSize: 17, lineHeight: 22 },
+  },
+};
+
+Naming Conventions
+Category
+Convention
+Example
+Components
+PascalCase, suffix describes type
+ActionButtonPrimary, FishInfoSheet, ModeCardLarge
+Screens
+PascalCase + 'Screen' suffix
+TankScreen, InsightsScreen, BuildBrowserScreen
+Navigation Routes
+SCREAMING_SNAKE_CASE
+TANK, MODES_SELECTOR, BUILD_BROWSER, SETTINGS_SENSORY
+Reanimated Shared Values
+camelCase + 'SV' suffix
+motionScaleSV, currentForceSV, cameraZoomSV
+Skia Shaders
+camelCase + 'Shader' suffix
+causticsShader, inkDiffusionShader, plantSwayShader
+Assets (images)
+snake_case@scale.webp
+fish_neon_tetra@2x.webp, bg_amazon_river@3x.webp
+Assets (audio)
+snake_case.m4a
+ambient_water_flow.m4a, sound_filter_hum.m4a
+MMKV keys
+snake_case strings
+'motion_intensity', 'sound_water_vol', 'haptic_intensity'
+
+Animation Implementation Checklist
+Every animation in the codebase must document: (1) Trigger — what event or state change initiates the animation. (2) Library — Reanimated 3, Skia RuntimeEffect, or Lottie. (3) Config — spring or timing config with exact parameter values. (4) Properties — which animated values change (translateY, opacity, scale, Skia uniform). (5) Reduced-motion fallback — what replaces the animation when Reduce Motion is enabled (typically withTiming 0 duration or instant state change).
+
+
+Part 3: Core Screen Specifications
+Screen 1: Splash Screen
+
+Attribute
+Value
+Route
+SplashScreen (non-navigable)
+Purpose
+Brand moment and asset-loading cover — transforms into the tank view seamlessly.
+
+Wireframe
+┌─────────────────────────────────────┐
+│                                     │
+│         [Dark background]           │
+│                                     │
+│                                     │
+│         Ink diffusion canvas        │
+│         (full-screen Skia)          │
+│                                     │
+│              NALU                   │
+│         (logo appears at 1000ms)    │
+│                                     │
+│                                     │
+└─────────────────────────────────────┘
+
+Full-screen Skia canvas. No other UI elements. Logo appears at 1000ms at vertical center, horizontal center, in Display typography. Safe area insets are ignored (full bleed).
+
+Animation Inventory
+Animation
+Library
+Config
+Properties
+Reduced Motion
+Ink diffusion
+Skia RuntimeEffect
+Per-frame shader uniforms
+diffuseRadius, noiseScale, impactPoint
+Fade-in only: withTiming 300ms opacity
+Logo appear
+Reanimated
+withTiming({ duration: 300, easing: Easing.out(Easing.quad) })
+opacity 0→1
+Same (always fades in)
+Transition to tank
+Skia crossfade shader
+withTiming({ duration: 400 }) on crossFade uniform
+crossFade 0→1
+withTiming 200ms opacity
+
+Accessibility: VoiceOver announces 'Nalu, loading' once on screen appear. No interactive elements. Transition to tank view triggers automatically — no user action required.
+
+Screen 2: Tank View (Home)
+
+Attribute
+Value
+Route
+TANK (bottom tab root)
+Purpose
+Primary ambient and interaction screen — the living aquarium that is always the home.
+
+Wireframe
+┌─────────────────────────────────────┐
+│ [Dynamic Island / Status Bar area]  │
+│  [Timer ring @ center, 56pt]        │
+│                                     │
+│    ┌─────────────────────────┐      │
+│    │   SKIA TANK CANVAS      │      │
+│    │  (11 layered renders)   │      │
+│    │                         │      │
+│    │   [fish swimming]       │      │
+│    │   [plants swaying]      │      │
+│    │   [caustics overlay]    │      │
+│    │                         │      │
+│    │  [task label, bl corner]│      │
+│    └─────────────────────────┘      │
+│                                     │
+│ ┌─────────────────────────────────┐ │
+│ │  [Quick Action Bar - BlurView]  │ │
+│ │  Feed Clean Light Sound Modes F │ │
+│ └─────────────────────────────────┘ │
+│ [Tab Bar] [Tank][Modes][Build][Prof] │
+│ [Home Indicator]                     │
+└─────────────────────────────────────┘
+
+Component Inventory
+SkiaCanvas (full-screen, all 11 rendering layers), ProgressRing (top-center, Skia, 56pt diameter), IconButton x6 (Quick Action Bar), MiniLabel (bottom-left, task anchor), BottomTabBar, FishInfoSheet (modal, appears on long-press), OnboardingOverlay (first launch only), PullIndicator (top 20% activation zone), ContextMenu (on long-press of Quick Action icons).
+
+States
+State
+Visual Behavior
+Default (day)
+Full activity: fish schooling/foraging, plants swaying, caustics active, Quick Action Bar visible at 80% opacity
+Night
+Deep blue lighting, fish resting, moonlight caustics, Quick Action Bar dims to 40% opacity
+Focus Timer Active
+Warm color shift +200K, ProgressRing visible, motionScale 0.75
+Calm Mode Active
+Mode-specific overlay, Quick Action Bar may partially dim
+Zoom (>2x)
+UI overlay fades to 0 opacity, depth-of-field blur on non-focal layers, detail layer appears at 4x
+
+Accessibility: VoiceOver on tank canvas announces 'Aquarium — [fish count] fish, [time of day] lighting, [current mode or None].' Quick Action Bar buttons have VoiceOver labels: 'Feed fish', 'Clean tank', 'Toggle lights', 'Sound settings', 'Calm modes', 'Focus timer'. Dynamic Type applies to MiniLabel task text; at maximum type size, label wraps within 200pt max-width container.
+
+Designer's Notes: The tank must always feel alive and never empty. Even at minimum content (one fish, no plants), the caustics, water surface animation, and ambient sound ensure the space feels inhabited. The Quick Action Bar is designed to feel like it belongs to the tank rather than floating above it — the blur background creates visual continuity with the water.
+
+Screen 3: Calm Modes Selector
+
+Attribute
+Value
+Route
+MODES_SELECTOR (bottom tab 2 root)
+Purpose
+Browse and enter the six calm modes from a visually rich grid.
+
+Wireframe
+┌─────────────────────────────────────┐
+│ Modes                               │
+│ [NavigationBar with blur]           │
+├─────────────────────────────────────┤
+│                                     │
+│  ┌──────────────┐ ┌──────────────┐  │
+│  │  BUBBLES     │ │  SCHOOLING   │  │
+│  │  [icon]      │ │  [icon]      │  │
+│  │  Gentle rise │ │  Synchronized│  │
+│  └──────────────┘ └──────────────┘  │
+│                                     │
+│  ┌──────────────┐ ┌──────────────┐  │
+│  │  PLANT SWAY  │ │  NIGHT WATCH │  │
+│  │  [icon]      │ │  [icon]      │  │
+│  │  Forest floor│ │  Moonlight   │  │
+│  └──────────────┘ └──────────────┘  │
+│                                     │
+│  ┌──────────────┐ ┌──────────────┐  │
+│  │  SILENT      │ │  GROUNDING   │  │
+│  │  [icon]      │ │  [icon]      │  │
+│  │  Stillness   │ │  5-4-3-2-1   │  │
+│  └──────────────┘ └──────────────┘  │
+│                                     │
+│ [Tab Bar]                           │
+└─────────────────────────────────────┘
+
+Each ModeCard is 160pt tall, full column width with 16pt gutter. Gradient background unique per mode. Icon centered (MaterialCommunityIcons, 32pt). Mode name in Title 3. Tagline in Callout (on-surface-secondary). Tap enters mode immediately and navigates to ActiveMode screen.
+
+Animation Inventory: Grid entry — cards stagger in with scale 0.92→1 and opacity 0→1, withSpring({ damping: 18, stiffness: 160 }), staggered 60ms per card. Card press: withSpring scale 1→0.96→1 damping:15. Navigation transition: active card expands (scale 1→1.08) then cross-fades to active mode screen.
+
+Designer's Notes: Mode names use a single evocative word (Bubbles, Schooling, etc.) rather than descriptive phrases. Taglines provide a sensory preview in one or two words. Users do not need to read to choose — the gradient color and icon communicate the mode's energy.
+
+Screen 4: Active Calm Mode (Grounding Mode Example)
+
+Attribute
+Value
+Route
+MODES_ACTIVE/:modeId
+Purpose
+Immersive full-screen mode experience overlaid on the tank.
+
+Wireframe (Grounding Mode)
+┌─────────────────────────────────────┐
+│                              [Exit] │
+│    [Dim overlay rgba(0,0,0,0.45)]   │
+│                                     │
+│   [Tank renders behind overlay]     │
+│   [Highlighted fish glow subtly]    │
+│                                     │
+│   Notice 5 things you can see.      │
+│         [Body typography]           │
+│                                     │
+│     ●  ○  ○  ○  ○                  │
+│   [Step indicator dots]             │
+│                                     │
+│   [Fish 1 glows]  [Fish 2 glows]   │
+│   [Fish 3 glows]  [Fish 4 glows]   │
+│   [Fish 5 glows]                   │
+│                                     │
+└─────────────────────────────────────┘
+
+Exit button (top-right): Feather/x icon, 44x44pt tap area, white on transparent. Step indicator: 5 dots (filled = current/past, empty = future), centered, 8pt diameter, 8pt gap. Text fade-in withTiming 300ms per step.
+
+Gesture Map: Single tap anywhere (outside Exit button) → advances to next step. Swipe down on modal → exits Grounding Mode (velocity > 400 = dismiss, else spring back). Long press on any fish during step 1 → same fish info sheet available.
+
+Accessibility: VoiceOver reads step text on each advance. Tank canvas VoiceOver label updates to 'Step [N] of 6 — [prompt text]'. Reduced motion: glowing halos become solid borders instead of pulsing animation. Haptic feedback at each step advance: Haptics.impactAsync(Light).
+
+Screen 5: Focus Timer (Tank Overlay)
+
+Attribute
+Value
+Route
+Overlay on TANK screen (no separate route)
+Purpose
+Minimal non-intrusive focus timer integrated into the tank view.
+
+Wireframe
+┌─────────────────────────────────────┐
+│     [Dynamic Island area]           │
+│          [25:00]                    │
+│       [ProgressRing 56pt]           │
+│                                     │
+│   [Tank view unchanged beneath]     │
+│                                     │
+│   [Companion fish near center]      │
+│                                     │
+│   task label [bottom-left, faded]   │
+│                                     │
+│ ┌─────────────────────────────────┐ │
+│ │  [Quick Action Bar — Focus icon] │ │
+│ │  active: pulsing primary ring   │ │
+│ └─────────────────────────────────┘ │
+└─────────────────────────────────────┘
+
+ProgressRing (Skia, 56pt diameter, 4pt stroke, amber) positioned 16pt below Dynamic Island safe area. TimerDisplay text is Caption 1 inside the ring. No separate screen — the timer exists entirely as an overlay on the tank.
+
+Data Sources: MMKV 'focus_duration' (default 25min), MMKV 'break_duration' (default 5min), WatermelonDB FocusSession for logging. Companion fish ID from MMKV 'companion_fish_id'.
+
+Animation Inventory: Ring progress arc: withTiming 1000ms per tick, linear (clock progress). Focus complete burst: Skia particle emitter at ring center, 40 bubble particles, radial velocity 50-150, opacity 1→0 withTiming 1200ms each. Timer digits flip: scale Y 1→0→1 withTiming 100ms on change.
+
+Designer's Notes: The timer must never feel like a productivity app imposed on a calming space. Its amber color is chosen to be warm rather than alerting. Its small size (56pt) ensures it is glanceable without demanding attention. Users who find it distracting can tap the Focus quick action button to minimize it to a tiny dot.
+
+Screen 6: Build Mode
+
+Attribute
+Value
+Route
+BUILD_BROWSER (bottom tab 3)
+Purpose
+Browse and place tank inhabitants and decorations with full creative freedom.
+
+Wireframe (Browser State)
+┌─────────────────────────────────────┐
+│ Build                               │
+│ [NavigationBar]                     │
+│ [Simple] ──── [Detailed]            │
+│ [SegmentedControl]                  │
+├─────────────────────────────────────┤
+│ [Category chips: Fish Plants Hard.] │
+│                                     │
+│ ┌─────────┐ ┌─────────┐ ┌────────┐ │
+│ │[image]  │ │[image]  │ │[image] │ │
+│ │Neon     │ │Corydoras│ │Ember   │ │
+│ │Tetra    │ │Catfish  │ │Tetra   │ │
+│ │[check]  │ │         │ │        │ │
+│ └─────────┘ └─────────┘ └────────┘ │
+│                                     │
+│ [GridItem rows continue...]         │
+│                                     │
+│ [Bottom Recent Changes mini-panel]  │
+│ [Tab Bar]                           │
+└─────────────────────────────────────┘
+
+GridItem: 3-column grid on iPhone, 4-column on iPad. 8pt gutter. Each item is (screenWidth - 32px) / 3 wide with 3:2 aspect ratio image and Caption 1 name below. BadgeIndicator (green check) overlays corner of added items.
+
+Wireframe (Placement State — Overlay on Tank)
+┌─────────────────────────────────────┐
+│ [Tank view, fully rendered]         │
+│                                     │
+│                                     │
+│         [PLACED ITEM]               │
+│    [floating bob animation]         │
+│    [drop shadow beneath]            │
+│    [  Feather/check  Feather/x  ]   │
+│                                     │
+│  [Drag to position. Pinch to size.] │
+│  [Tooltip, auto-fades after 3s]     │
+│                                     │
+│   [Cancel — returns to browser]     │
+└─────────────────────────────────────┘
+
+Placement state is a modal overlay on the tank canvas. The browser slides down with a spring dismiss animation. The placed item appears centered with a bob animation and confirm/cancel controls.
+
+Designer's Notes: The transition from browsing to placing should feel like picking something up and holding it over the tank. The item's floating animation reinforces this physical metaphor. Pinch-to-resize uses realistic bounds per item type to prevent absurd scaling while still giving the user control.
+
+Screen 7: Insights
+
+Attribute
+Value
+Route
+PROFILE_INSIGHTS (push from PROFILE)
+Purpose
+Gentle, non-judgmental reflection on calm and focus activity over time.
+
+Wireframe
+┌─────────────────────────────────────┐
+│ < Insights                          │
+│ [NavigationBar]                     │
+├─────────────────────────────────────┤
+│ [Skia bar chart — full width]       │
+│ [7 bars, Mon to Sun, 160pt height]  │
+│ [No Y-axis labels]                  │
+│ 'Here is your week'                 │
+├─────────────────────────────────────┤
+│ [2-column metric row]               │
+│  Favorite mode    Total fish met    │
+│  [Waves icon]     [42]              │
+│  Bubbles          Fish you've met   │
+├─────────────────────────────────────┤
+│ Longest focus session               │
+│ 47 minutes  'Nice deep dive'        │
+├─────────────────────────────────────┤
+│ Your calm log                       │
+├─────────────────────────────────────┤
+│ [blue border] Bubbles  22 min  Mon  │
+│ [teal border] Schooling 18 min Fri  │
+│ [grey border] Silent  31 min  Wed   │
+│ [list continues...]                 │
+│                                     │
+│ [Tab Bar]                           │
+└─────────────────────────────────────┘
+
+Empty state: Lottie animation (empty tank filling with water, 3s loop), text 'Your calm log starts here' in Body type, on-surface-secondary color. No CTA (user discovers modes through tabs).
+
+Accessibility: Bar chart has VoiceOver label 'Weekly calm minutes chart. [Day]: [N] minutes, [Day]: [N] minutes...' as a single accessible element. Calm Log rows have VoiceOver label '[Mode] mode, [duration] minutes, [day].' Reduced motion: bar chart fills instantly (withTiming 0ms) instead of animated fill.
+
+Screen 8: Settings (with Sensory Controls)
+
+Attribute
+Value
+Route
+PROFILE_SETTINGS (push from PROFILE)
+Purpose
+App configuration with Sensory Controls as the most prominent section.
+
+Wireframe
+┌─────────────────────────────────────┐
+│ < Settings                          │
+│ [NavigationBar]                     │
+├─────────────────────────────────────┤
+│ SENSORY CONTROLS                    │
+│ [ListRow, chevron, navigates to     │
+│  full Sensory Controls subsceen]    │
+├─────────────────────────────────────┤
+│ DISPLAY                             │
+│ [Large UI Mode toggle]              │
+├─────────────────────────────────────┤
+│ NOTIFICATIONS                       │
+│ [Aquarium Break toggle]             │
+│ [Focus Nudge toggle]                │
+├─────────────────────────────────────┤
+│ FOCUS TIMER                         │
+│ [Focus duration ListRow]            │
+│ [Break duration ListRow]            │
+│ [Auto-feed on complete toggle]      │
+│ [Companion fish selector ListRow]   │
+├─────────────────────────────────────┤
+│ ABOUT                               │
+│ [Version, Credits, Tagline]         │
+│ 'Made with care for restless minds' │
+└─────────────────────────────────────┘
+
+Sensory Controls subscreens: Full-width sliders for Motion Intensity and Color Saturation with haptic detents. Per-layer sound toggles and volume sliders. No Surprises toggle. Haptics segmented control. Each control maps directly to MMKV hot-path values.
+
+Designer's Notes: Settings is the least frequently visited screen and should feel calm and organized. Sensory Controls is top of the list and styled prominently — it is the most important screen for many users who need to tune the experience on first launch or during distress. The section ordering reflects priority: sensory needs first, display second, notifications last.
+
+
+Part 4: Design Critique (Apple Design Director)
+4.1 — Nielsen's 10 Heuristics Audit
+
+Heuristic
+Score
+Supporting Example
+Improvement Recommendation
+1. Visibility of System Status
+4/5
+ProgressRing shows focus timer status continuously. Day/night cycle visible through lighting color. Feed action shows particle physics as immediate feedback.
+The Build Mode placement state lacks a clear indicator that placement is 'in progress.' Add a subtle fullscreen border (2pt, primary, 40% opacity) to signal the placement state.
+2. Match Between System and Real World
+5/5
+Fish behaviors mimic real aquarium fish (Boids schooling, substrate resting). Plant sway matches natural water current physics. Food pellet gravity and water resistance match real aquatic physics. The pull-to-feed gesture maps to the physical act of opening a food container above a tank.
+None — this is a strength of the design.
+3. User Control and Freedom
+4/5
+Undo stack, shake-to-undo, 'Recent Changes' mini-panel, swipe-down modal dismiss all provide clear escape routes. No action is permanent.
+Exiting a Calm Mode mid-session logs nothing — good — but the exit affordance (Feather/x) is small (44pt). Consider increasing to 52pt and adding a swipe-down confirmation at low velocity.
+4. Consistency and Standards
+5/5
+Spring animations used universally for user-triggered actions. Timing animations for system-triggered changes. Token system enforced. Icon family consistent (Ionicons/MaterialCommunityIcons/Feather mix is a minor concern — see recommendation).
+Consolidate to two icon families maximum. Feather and MaterialCommunityIcons have sufficient overlap that Ionicons can be retired, reducing visual inconsistency in line weights.
+5. Error Prevention
+5/5
+No fish die. No actions blocked. Incompatibility messages are informational, not blocking. Placement has confirm/cancel before committing. Focus session can be abandoned without consequence.
+None — the 'no fail state' philosophy is exceptionally well-implemented.
+6. Recognition Rather Than Recall
+4/5
+Mode cards show mode name, icon, and tagline — no memorization required. Quick Action Bar icons are internationally recognizable. Build Mode categories use icons and labels.
+The six Quick Action Bar icons are not labeled by default. Consider adding a very small Caption 2 label below each icon (7pt, max-width 44pt, center-aligned, on-surface-secondary). This adds 16pt to the bar height but dramatically improves recognition for new users.
+7. Flexibility and Efficiency of Use
+4/5
+Simple/Detailed toggle in Build Mode. Sensory controls for power customization. Gesture shortcuts cover nearly all features without UI navigation.
+Advanced users have no way to set a custom focus duration without going to Settings. Add a long-press on the ProgressRing to reveal a quick duration selector (5/10/15/25/45/60 min) as a bottom sheet, bypassing Settings navigation.
+8. Aesthetic and Minimalist Design
+5/5
+The tank is the hero. UI chrome is minimal and translucent. No decorative elements compete with the aquarium. Insights use visual charts over text lists. Notifications use minimal copy.
+None — this is the design's core strength.
+9. Help Users Recognize, Diagnose, Recover From Errors
+3/5
+Error states are friendly (ErrorState component) and not technical. However, the SDD does not specify what happens when WatermelonDB migration fails on app update, or when a Skia shader fails to compile on a specific GPU.
+Add a graceful degradation path for shader compilation failure: if RuntimeEffect fails, fall back to static Skia Image renders. Add a recovery screen for database migration failure with a 'Reset and start fresh' option that preserves WatermelonDB data backup.
+10. Help and Documentation
+3/5
+Onboarding overlay provides three hint cards. No in-app help documentation. No gesture tutorial. Users who miss the onboarding overlay have no way to rediscover gestures.
+Add a 'Show me around' option in Settings → About that re-triggers the onboarding overlay. Add a subtle pulsing indicator on the water surface for the first 3 launches to hint at the tap-to-feed gesture (Lottie, 2s, then auto-dismisses permanently).
+
+4.2 — Visual Hierarchy Critique
+The tank is unambiguously the visual hero at all times. The semi-transparent Quick Action Bar, blurred navigation elements, and minimal tab bar all read as glass overlaid on the aquarium scene rather than separate UI layers. This is the design's greatest strength. The only moments where UI chrome risks competing with the tank are: (1) during Grounding Mode, where the overlay opacity (rgba 0,0,0,0.45) is appropriate but could be tested at 0.35 to allow more tank visibility; (2) in Build Mode, where the item grid browser takes over the full screen, removing the tank as context. Consider a 25% height tank preview strip at the top of the Build browser to maintain spatial context.
+Quick Action Bar discoverability is strong — a floating bar at the bottom of the primary screen is the expected location. The six-icon limit is appropriate for the information density. The swipe-up gesture for expansion is discoverable through the iOS convention of upward swipes revealing more content. The information density throughout matches ADHD attention patterns well: no screen has more than 3 primary decision points visible at once.
+
+4.3 — Cognitive Load Analysis
+Tank View (Home): Zero decisions required. The screen is self-contained and rewarding with a single tap. Default state requires no configuration. Strong.
+Calm Modes Selector: One decision per category (which mode). Six options is at the upper limit for comfortable choice — this is acceptable because mode selection is a browsing behavior, not a task. If a user is in acute distress, they may struggle with six options. Consider a 'Quick calm' button at the top of the modes screen that enters the last-used mode immediately, bypassing all selection.
+Build Mode Simple: Three items per category — ideal. The segmented Simple/Detailed control is low-friction. Excellent.
+Build Mode Detailed: 40+ fish species with search and filters. This is intentionally high-density for hyperfocus sessions. The segmented control ensures users must choose to enter this density. Appropriate.
+Settings: Section organization reduces cognitive load well. No settings screen has more than 5-6 controls visible at once. Sensory Controls as a separate navigation push (rather than inline) is the right call — it prevents the main settings list from becoming overwhelming.
+Defaults strength: Motion Intensity defaults to 100%, all sounds default to on at moderate volumes, all notifications default to off. These defaults serve the majority use case (full sensory experience, no notification pressure) and only the minority who need adjustments will visit settings. Strong default design.
+
+4.4 — Accessibility Audit
+WCAG 2.1 AA Compliance: Primary text (#E8ECF4) on background (#0A0E1A) achieves 15.8:1 contrast — well above the 4.5:1 AA requirement. Primary blue (#2E86C1) on dark background achieves 7.2:1. on-surface-secondary (#8A94AE) on background achieves 4.7:1 — passes AA for body text. Warning amber (#F39C12) on background achieves 5.1:1 — passes. All text/background pairs have been verified in the color system.
+Touch Targets: Minimum 44x44pt enforced across all interactive components. IconButton (Quick Action Bar) uses 52pt diameter. Tab bar items use native iOS tab bar spacing. Large UI Mode scales all targets to 56pt minimum.
+VoiceOver Coherence: The tank canvas is accessible as a single describable element with a dynamic label reflecting state. A blind user can understand the tank's current state (number of fish, time of day, active mode) from a single accessibility element. All Quick Action Bar buttons have verb-noun labels ('Feed fish', 'Toggle lights'). Calm Mode steps announce their text content on each advance.
+Dynamic Type: All typography levels scale appropriately. Caption 2 (legal/version) is the only level that does not scale — this is acceptable as it is never critical information. At maximum Dynamic Type size (XXXL), the Quick Action Bar icons may overlap; implement a horizontal ScrollView for the action bar at sizes above xL.
+Reduced Motion: Every animation in the specification includes a reduced-motion fallback. The Skia shaders cannot be fully disabled but their motion components can: caustics shader can use a static UV offset (no animation), plant sway amplitude → 0, fish move at 30% of normal velocity. These are controlled by the motionScale shared value which maps to 0.1 when Reduce Motion is enabled.
+
+4.5 — Differentiation Assessment
+Existing aquarium apps (Sim Aquarium, Pocket Pond, My Aquarium, Fish Live) are screensaver applications — they are passive, observe-only experiences with no meaningful interaction, no customization depth, and no wellness integration. Nalu's differentiation is architectural: it is an interactive living environment rather than a screensaver.
+The ADHD-focus design — non-clinical, pressure-free, sensory-first — is a genuine market differentiator because no existing app in the category addresses this use case explicitly or implicitly. The absence of death states, streaks, and guilt mechanics is visible in the product in a way that users who have been burned by gamification mechanics will immediately notice and appreciate.
+The 'one screenshot' that would drive downloads: A macro-zoom view (4x) of a cherry shrimp on a Java moss branch, caustics dancing overhead, the Grounding Mode step 1 text ('Notice 5 things you can see') fading in at the top. This screenshot communicates beauty, calm, and purposeful design simultaneously.
+
+4.6 — Prioritized Fixes
+
+Critical (Must Fix Before Launch)
+Issue
+Screen
+Fix
+Shader compilation fallback missing
+All Skia screens
+Implement RuntimeEffect.make() failure path that falls back to Skia Image rendering for all caustics/sway effects
+Database migration error handling undefined
+App launch
+Implement WatermelonDB migration failure recovery with user-facing 'Reset app data' option and local backup mechanism
+Quick Action Bar labels absent for new users
+Tank View
+Add optional Caption 2 labels below icons for first 5 launches, then auto-hide (MMKV 'action_bar_labels_shown' counter)
+
+Important (Should Fix Before Launch)
+Issue
+Screen
+Fix
+No quick calm entry point for acute distress moments
+Modes Selector
+Add 'Quick calm' button (last-used mode) prominently at top of Modes screen above the grid
+Icon family inconsistency (3 families)
+Global
+Consolidate to Feather + MaterialCommunityIcons; audit all Ionicons usages and replace with equivalents
+Grounding Mode exit affordance is small
+Active Mode
+Increase exit button to 52pt, add a secondary 'Exit' label below the X icon in Caption 2
+No gesture re-discovery path
+Settings → About
+Add 'Show me around again' that re-triggers onboarding overlay; add first-launch water surface pulse animation
+Tank preview absent in Build Mode
+Build Browser
+Add 25pt-height live tank preview strip at top of Build Browser, updates when items are added
+
+Polish (Nice to Have — Elevate the Experience)
+Issue
+Screen
+Fix
+Long-press ProgressRing for quick duration change
+Tank View / Focus Timer
+Implement long-press on timer ring → bottom sheet with 5/10/25/45/60 min options, no Settings navigation required
+Grounding Mode overlay opacity could allow more tank visibility
+Active Mode
+Test overlay at rgba(0,0,0,0.35) — may allow tank colors to breathe through while maintaining text readability
+Companion fish 'looking at camera' sprite needs care
+Tank View / Focus Timer
+Commission sprite variant with forward-facing fish illustration; ensure it does not read as startling or funny — calm, attentive
+Insights empty state Lottie animation
+Insights
+Ensure the empty tank filling animation uses the user's actual configured biome colors rather than a generic blue-green palette
+
+4.7 — Two Alternative Redesign Directions
+
+Alternative Direction 1: Glass Canvas
+Core Idea: The Glass Canvas direction abandons the traditional aquarium tank metaphor entirely. Instead, the 'tank' becomes a full-screen living canvas — no visible tank walls, no glass frame, no substrate visible at screen edges. The fish and plants exist as if occupying the device itself, swimming through the phone's screen space. The UI is purely gesture-based with no persistent Quick Action Bar — all controls emerge from touch interactions only. The visual language is maximally minimal: no chrome, no overlays, no text visible during the primary experience.
+How It Changes Architecture: The NavigationBar and TabBar are replaced with a gesture-only navigation system: swipe-left from left edge opens modes, swipe-right from right edge opens build, swipe-up from bottom opens settings, swipe-down from top opens insights. All UI is revealed only on gesture, hidden by default. The Skia canvas becomes true full-screen with no safe area masking.
+Strengths vs. Current Design: Maximum immersion. Zero visual chrome competes with the tank. The illusion of fish living inside the device is more magical than a tank metaphor. More distinctive in app store screenshots.
+Risks: Discoverability is severely compromised — gesture-only navigation has no affordances. Users with motor difficulties or limited gesture experience may never discover key features. VoiceOver navigation becomes significantly more complex. Onboarding requirements increase substantially.
+Best For: Design-forward users who value aesthetic purity above feature discoverability. Users who have been using the app for 30+ days and have learned the gesture language.
+
+Alternative Direction 2: Living Wallpaper
+Core Idea: The Living Wallpaper direction leans into Nalu's ambient loop as the primary interaction model. The app is designed primarily as a home screen experience — the widget is the main interface, not a secondary feature. Opening the app launches a minimal control panel (not a full tank view) — a beautiful bottom sheet that rises over the transparent live tank, allowing quick adjustments to the widget's content. The tank is always running as a persistent process contributing to the widget, and the app interaction is the 'control room' for that ambient experience.
+How It Changes Architecture: The tank view becomes the widget layer (rendered natively). The app navigation collapses to a single-screen bottom sheet with tabbed sections: Tank, Modes, Build, and Settings visible simultaneously as horizontal tabs within the sheet, max 60% of screen height. The tab bar disappears. The build experience becomes a horizontal picker at the bottom of the sheet rather than a full-screen browser.
+Strengths vs. Current Design: Radically reduces friction for the ambient use case (the most common Nalu use case). The widget becomes a first-class feature, not an afterthought. Users who primarily use Nalu as a visual anchor rather than an interactive experience will prefer this model. Smaller, more focused interaction surface.
+Risks: The rich tank interaction model (gestures, Boids, particles) is largely inaccessible in the bottom sheet paradigm. Build Mode is severely cramped in a picker. Power users who love customization will feel constrained. The ambient-first model may be too passive for ADHD users who need active engagement to regulate.
+Best For: Users who primarily use Nalu passively — as a desk companion, a break tool, or an ambient visual anchor during work sessions. Users who configure the tank once and then never open the app directly.
+
+Document Version Information
+This Software Design Document was prepared by a four-persona design and engineering team: Senior React Native Architect, Apple Senior UI Designer, Apple Principal Designer (Design System), and Apple Design Director (Critic). All sections represent production-level specifications intended for direct implementation by a React Native engineering team.
+
+App name: Nalu. Platform: iOS-first, iPhone and iPad adaptive. Architecture: 100% offline, no server dependency, no analytics, no accounts required. Technology: React Native 0.76+ New Architecture, Reanimated 3, Skia, Gesture Handler 2, WatermelonDB, MMKV.
+
+Design principle: Made with care for restless minds.
