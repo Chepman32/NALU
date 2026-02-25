@@ -50,7 +50,7 @@ export const QuickActionBar = ({
     <View style={styles.container} pointerEvents="box-none">
       <View style={styles.bar}>
         <IconActionButton
-          icon="fish-food"
+          icon="fishbowl-outline"
           label={showLabels ? 'Feed' : undefined}
           onPress={() => {
             triggerHaptic();
@@ -58,7 +58,7 @@ export const QuickActionBar = ({
           }}
         />
         <IconActionButton
-          icon="sparkles"
+          icon="star-four-points"
           label={showLabels ? 'Clean' : undefined}
           onPress={() => {
             triggerHaptic();
