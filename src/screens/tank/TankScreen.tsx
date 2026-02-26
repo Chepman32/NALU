@@ -30,6 +30,79 @@ const QUICK_DURATIONS = [5, 10, 15, 25, 45, 60];
 
 type Props = NativeStackScreenProps<TankStackParamList, 'TANK'>;
 
+interface TankCanvasLayerProps {
+  width: number;
+  height: number;
+  reduceMotion: boolean;
+}
+
+const TankCanvasLayer = React.memo(
+  ({width, height, reduceMotion}: TankCanvasLayerProps) => {
+    const {
+      tank,
+      fish,
+      plants,
+      decor,
+      feedingParticles,
+      activeMode,
+      nightOverride,
+      zoomScale,
+      currentForce,
+      motionIntensity,
+      colorSaturation,
+    } = useNaluStore(
+      useShallow(state => ({
+        tank: state.tank,
+        fish: state.fish,
+        plants: state.plants,
+        decor: state.decor,
+        feedingParticles: state.feedingParticles,
+        activeMode: state.activeMode,
+        nightOverride: state.nightOverride,
+        zoomScale: state.zoomScale,
+        currentForce: state.currentForce,
+        motionIntensity: state.preferences.motionIntensity,
+        colorSaturation: state.preferences.colorSaturation,
+      })),
+    );
+
+    const lightPhase = nightOverride ? 'night' : getLightPhase(new Date());
+
+    const motionScale = useMemo(() => {
+      if (reduceMotion) {
+        return 0.1;
+      }
+      if (activeMode === 'silent') {
+        return 0.3;
+      }
+      return motionIntensity / 100;
+    }, [activeMode, motionIntensity, reduceMotion]);
+
+    return (
+      <TankCanvas
+        width={width}
+        height={height}
+        phase={lightPhase}
+        biome={tank.biome}
+        backgroundAssetId={tank.background}
+        substrateAssetId={tank.substrate}
+        activeMode={activeMode}
+        nightOverride={nightOverride}
+        zoomScale={zoomScale}
+        currentForce={currentForce}
+        motionScale={motionScale}
+        clarity={tank.waterClarity}
+        saturation={colorSaturation}
+        fish={fish}
+        plants={plants}
+        decor={decor}
+        feedingParticles={feedingParticles}
+        reduceMotion={reduceMotion}
+      />
+    );
+  },
+);
+
 export const TankScreen = ({navigation}: Props) => {
   useTankEngine();
 
@@ -41,15 +114,6 @@ export const TankScreen = ({navigation}: Props) => {
   const [toast, setToast] = useState<string | null>(null);
 
   const {
-    tank,
-    fish,
-    plants,
-    decor,
-    feedingParticles,
-    activeMode,
-    nightOverride,
-    zoomScale,
-    currentForce,
     launchCount,
     onboarding,
     focusState,
@@ -70,15 +134,6 @@ export const TankScreen = ({navigation}: Props) => {
     markLaunch,
   } = useNaluStore(
     useShallow(state => ({
-      tank: state.tank,
-      fish: state.fish,
-      plants: state.plants,
-      decor: state.decor,
-      feedingParticles: state.feedingParticles,
-      activeMode: state.activeMode,
-      nightOverride: state.nightOverride,
-      zoomScale: state.zoomScale,
-      currentForce: state.currentForce,
       launchCount: state.launchCount,
       onboarding: state.onboarding,
       focusState: state.focusState,
@@ -116,21 +171,12 @@ export const TankScreen = ({navigation}: Props) => {
     return () => clearTimeout(timeout);
   }, [toast]);
 
-  const lightPhase = nightOverride ? 'night' : getLightPhase(new Date());
-
-  const motionScale = useMemo(() => {
-    if (reduceMotion) {
-      return 0.1;
-    }
-    if (activeMode === 'silent') {
-      return 0.3;
-    }
-    return preferences.motionIntensity / 100;
-  }, [activeMode, preferences.motionIntensity, reduceMotion]);
-
   const selectedFish = useMemo(
-    () => fish.find(item => item.id === selectedFishId) ?? null,
-    [fish, selectedFishId],
+    () =>
+      selectedFishId
+        ? useNaluStore.getState().fish.find(item => item.id === selectedFishId) ?? null
+        : null,
+    [selectedFishId],
   );
 
   const nearestFish = (x: number, y: number) => {
@@ -140,6 +186,7 @@ export const TankScreen = ({navigation}: Props) => {
 
     const normalizedX = x / layout.width;
     const normalizedY = y / layout.height;
+    const fish = useNaluStore.getState().fish;
 
     return fish.reduce(
       (closest, current) => {
@@ -205,7 +252,7 @@ export const TankScreen = ({navigation}: Props) => {
       setZoomScale(event.scale);
     })
     .onEnd(() => {
-      if (zoomScale < 1) {
+      if (useNaluStore.getState().zoomScale < 1) {
         setZoomScale(1);
       }
     });
@@ -275,24 +322,9 @@ export const TankScreen = ({navigation}: Props) => {
             );
           }}>
           {layout.width > 0 && layout.height > 0 ? (
-            <TankCanvas
+            <TankCanvasLayer
               width={layout.width}
               height={layout.height}
-              phase={lightPhase}
-              biome={tank.biome}
-              backgroundAssetId={tank.background}
-              substrateAssetId={tank.substrate}
-              activeMode={activeMode}
-              nightOverride={nightOverride}
-              zoomScale={zoomScale}
-              currentForce={currentForce}
-              motionScale={motionScale}
-              clarity={tank.waterClarity}
-              saturation={preferences.colorSaturation}
-              fish={fish}
-              plants={plants}
-              decor={decor}
-              feedingParticles={feedingParticles}
               reduceMotion={reduceMotion}
             />
           ) : null}

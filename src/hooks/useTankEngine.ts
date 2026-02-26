@@ -4,11 +4,13 @@ import {useNaluStore} from '../store/useNaluStore';
 
 export const useTankEngine = () => {
   const lastFrameRef = useRef<number>(Date.now());
+  const accumulatorRef = useRef<number>(0);
 
   useEffect(() => {
     let mounted = true;
     let frameId = 0;
     let lastFocusTick = Date.now();
+    const targetFrameMs = 1000 / 30;
 
     const loop = () => {
       if (!mounted) {
@@ -16,10 +18,15 @@ export const useTankEngine = () => {
       }
 
       const now = Date.now();
-      const delta = Math.min((now - lastFrameRef.current) / 1000, 0.032);
+      const elapsedMs = now - lastFrameRef.current;
       lastFrameRef.current = now;
+      accumulatorRef.current += elapsedMs;
 
-      useNaluStore.getState().updateFishPositions(delta);
+      if (accumulatorRef.current >= targetFrameMs) {
+        const delta = Math.min(accumulatorRef.current / 1000, 0.05);
+        useNaluStore.getState().updateFishPositions(delta);
+        accumulatorRef.current = 0;
+      }
 
       if (now - lastFocusTick >= 1000) {
         useNaluStore.getState().tickFocus();

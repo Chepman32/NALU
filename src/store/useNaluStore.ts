@@ -32,6 +32,82 @@ const clamp = (value: number, min: number, max: number) =>
 const randomInRange = (min: number, max: number) =>
   Math.random() * (max - min) + min;
 
+interface SpeciesMotionProfile {
+  cruiseSpeed: number;
+  maxSpeed: number;
+  neighborRadius: number;
+  wanderStrength: number;
+  depthTarget: number;
+  depthPull: number;
+  turnBlend: number;
+}
+
+const getSpeciesMotionProfile = (speciesId: string): SpeciesMotionProfile => {
+  const normalizedId = speciesId.toLowerCase();
+
+  if (normalizedId.includes('shrimp')) {
+    return {
+      cruiseSpeed: 0.002,
+      maxSpeed: 0.0045,
+      neighborRadius: 0.15,
+      wanderStrength: 0.00015,
+      depthTarget: 0.8,
+      depthPull: 0.0016,
+      turnBlend: 0.3,
+    };
+  }
+
+  if (normalizedId.includes('catfish') || normalizedId.includes('loach')) {
+    return {
+      cruiseSpeed: 0.0023,
+      maxSpeed: 0.0052,
+      neighborRadius: 0.18,
+      wanderStrength: 0.00017,
+      depthTarget: 0.78,
+      depthPull: 0.0014,
+      turnBlend: 0.24,
+    };
+  }
+
+  if (normalizedId.includes('goldfish')) {
+    return {
+      cruiseSpeed: 0.0028,
+      maxSpeed: 0.0065,
+      neighborRadius: 0.23,
+      wanderStrength: 0.00022,
+      depthTarget: 0.56,
+      depthPull: 0.001,
+      turnBlend: 0.2,
+    };
+  }
+
+  if (
+    normalizedId.includes('tetra') ||
+    normalizedId.includes('rasbora') ||
+    normalizedId.includes('minnow')
+  ) {
+    return {
+      cruiseSpeed: 0.0031,
+      maxSpeed: 0.0062,
+      neighborRadius: 0.24,
+      wanderStrength: 0.0002,
+      depthTarget: 0.45,
+      depthPull: 0.00082,
+      turnBlend: 0.18,
+    };
+  }
+
+  return {
+    cruiseSpeed: 0.0025,
+    maxSpeed: 0.0058,
+    neighborRadius: 0.2,
+    wanderStrength: 0.00018,
+    depthTarget: 0.55,
+    depthPull: 0.0009,
+    turnBlend: 0.2,
+  };
+};
+
 export interface NaluStoreState {
   hydrated: boolean;
   launchCount: number;
@@ -118,6 +194,19 @@ const applyDecorPatch = (decor: Decor, patch: Partial<Decor>) => ({
   ...decor,
   ...patch,
 });
+
+const resolveCompanionFishId = (
+  fish: Fish[],
+  preferredFishId: string | null | undefined,
+) => {
+  if (!fish.length) {
+    return null;
+  }
+  if (preferredFishId && fish.some(item => item.id === preferredFishId)) {
+    return preferredFishId;
+  }
+  return fish[0].id;
+};
 
 export const useNaluStore = create<NaluStore>()(
   persist(
@@ -337,6 +426,10 @@ export const useNaluStore = create<NaluStore>()(
       startFocus: taskLabel => {
         const state = get();
         const total = state.preferences.focusDuration * 60;
+        const companionFishId = resolveCompanionFishId(
+          state.fish,
+          state.preferences.companionFishId,
+        );
 
         set({
           focusState: {
@@ -345,8 +438,7 @@ export const useNaluStore = create<NaluStore>()(
             remainingSeconds: total,
             totalSeconds: total,
             taskLabel: taskLabel.slice(0, 30),
-            companionFishId:
-              state.preferences.companionFishId || state.fish[0]?.id || null,
+            companionFishId,
             lastTickAt: Date.now(),
           },
         });
@@ -464,11 +556,23 @@ export const useNaluStore = create<NaluStore>()(
                 : 1;
 
         const bounds = {minX: 0.04, maxX: 0.96, minY: 0.1, maxY: 0.92};
+        const softBounds = {
+          minX: bounds.minX + 0.08,
+          maxX: bounds.maxX - 0.08,
+          minY: bounds.minY + 0.08,
+          maxY: bounds.maxY - 0.08,
+        };
 
         const centerX = 0.5;
         const centerY = 0.5;
+        const nowMs = Date.now();
+        const now = nowMs / 1000;
+        const foodTarget = state.feedingParticles[0] ?? null;
 
         const fish = state.fish.map((item, index, collection) => {
+          const profile = getSpeciesMotionProfile(item.speciesId);
+          const calmness = clamp(item.personalityCalm, 0.1, 1);
+          const shyness = clamp(item.personalityShy, 0.1, 1);
           let separationX = 0;
           let separationY = 0;
           let alignmentX = 0;
@@ -484,13 +588,13 @@ export const useNaluStore = create<NaluStore>()(
             const dx = other.positionX - item.positionX;
             const dy = other.positionY - item.positionY;
             const dist = Math.sqrt(dx * dx + dy * dy);
-            if (dist < 0.22) {
+            if (dist < profile.neighborRadius) {
               neighborCount += 1;
               alignmentX += other.velocityX;
               alignmentY += other.velocityY;
               cohesionX += other.positionX;
               cohesionY += other.positionY;
-              if (dist < 0.08) {
+              if (dist < profile.neighborRadius * 0.42) {
                 separationX -= dx / (dist + 0.001);
                 separationY -= dy / (dist + 0.001);
               }
@@ -500,8 +604,8 @@ export const useNaluStore = create<NaluStore>()(
           const schoolingBoost = mode === 'schooling' ? 1.8 : 1;
           const separationBoost = mode === 'schooling' ? 0.6 : 1.2;
 
-          let vx = item.velocityX;
-          let vy = item.velocityY;
+          let targetVX = item.velocityX;
+          let targetVY = item.velocityY;
 
           if (neighborCount > 0) {
             alignmentX /= neighborCount;
@@ -509,54 +613,100 @@ export const useNaluStore = create<NaluStore>()(
             cohesionX = cohesionX / neighborCount - item.positionX;
             cohesionY = cohesionY / neighborCount - item.positionY;
 
-            vx += separationX * 0.0018 * separationBoost;
-            vy += separationY * 0.0018 * separationBoost;
-            vx += alignmentX * 0.04 * schoolingBoost;
-            vy += alignmentY * 0.04 * schoolingBoost;
-            vx += cohesionX * 0.0012 * schoolingBoost;
-            vy += cohesionY * 0.0012 * schoolingBoost;
+            targetVX += separationX * 0.0016 * separationBoost;
+            targetVY += separationY * 0.0016 * separationBoost;
+            targetVX += alignmentX * 0.04 * schoolingBoost;
+            targetVY += alignmentY * 0.04 * schoolingBoost;
+            targetVX += cohesionX * 0.0012 * schoolingBoost;
+            targetVY += cohesionY * 0.0012 * schoolingBoost;
           }
 
-          const foodTarget = state.feedingParticles[0];
           if (foodTarget) {
-            vx += (foodTarget.x - item.positionX) * 0.0026;
-            vy += (foodTarget.y - item.positionY) * 0.0026;
+            targetVX += (foodTarget.x - item.positionX) * 0.0025;
+            targetVY += (foodTarget.y - item.positionY) * 0.0025;
           }
 
           if (
             state.focusState.phase === 'focus' &&
             item.id === state.focusState.companionFishId
           ) {
-            vx += (centerX - item.positionX) * 0.0019;
-            vy += (centerY - item.positionY) * 0.0019;
+            targetVX += (centerX - item.positionX) * 0.0019;
+            targetVY += (centerY - item.positionY) * 0.0019;
           }
 
-          vx += Math.sin((Date.now() + index * 230) / 1200) * 0.00018;
-          vy += Math.cos((Date.now() + index * 310) / 900) * 0.00012;
+          const wanderHeading =
+            now * (0.66 + calmness * 0.58) + index * 1.37 + shyness * 2.6;
+          targetVX += Math.cos(wanderHeading) * profile.wanderStrength;
+          targetVY +=
+            Math.sin(wanderHeading * 1.18 + index * 0.2) *
+            profile.wanderStrength *
+            0.72;
 
-          vx += state.currentForce * 0.0007;
+          const depthTarget = foodTarget
+            ? clamp(foodTarget.y + 0.03, bounds.minY + 0.04, bounds.maxY - 0.04)
+            : clamp(
+                profile.depthTarget + (calmness - 0.5) * 0.08,
+                bounds.minY + 0.04,
+                bounds.maxY - 0.04,
+              );
+          targetVY += (depthTarget - item.positionY) * profile.depthPull;
 
+          if (item.positionX < softBounds.minX) {
+            targetVX += (softBounds.minX - item.positionX) * 0.009;
+          } else if (item.positionX > softBounds.maxX) {
+            targetVX -= (item.positionX - softBounds.maxX) * 0.009;
+          }
+          if (item.positionY < softBounds.minY) {
+            targetVY += (softBounds.minY - item.positionY) * 0.009;
+          } else if (item.positionY > softBounds.maxY) {
+            targetVY -= (item.positionY - softBounds.maxY) * 0.009;
+          }
+
+          targetVX += state.currentForce * 0.00068;
+
+          const blend = item.behaviorState === 'FLEEING' ? 0.34 : profile.turnBlend;
+          let vx = item.velocityX + (targetVX - item.velocityX) * blend;
+          let vy = item.velocityY + (targetVY - item.velocityY) * blend;
+
+          const behaviorSpeedBoost =
+            item.behaviorState === 'FLEEING'
+              ? 2.2
+              : item.behaviorState === 'FEEDING'
+                ? 1.28
+                : 1;
+          const cruiseSpeed = profile.cruiseSpeed * motionScale * focusBias * modeScale;
           const speedLimit =
-            (item.behaviorState === 'FLEEING' ? 0.018 : 0.0052) *
+            profile.maxSpeed *
+            behaviorSpeedBoost *
             motionScale *
             focusBias *
             modeScale;
+
           const speed = Math.sqrt(vx * vx + vy * vy);
 
-          if (speed > speedLimit) {
-            vx = (vx / speed) * speedLimit;
-            vy = (vy / speed) * speedLimit;
+          if (speed < cruiseSpeed) {
+            vx += Math.cos(wanderHeading) * (cruiseSpeed - speed) * 0.42;
+            vy += Math.sin(wanderHeading) * (cruiseSpeed - speed) * 0.32;
+          }
+
+          vx *= item.behaviorState === 'FLEEING' ? 0.996 : 0.988;
+          vy *= item.behaviorState === 'FLEEING' ? 0.996 : 0.988;
+
+          const postDragSpeed = Math.sqrt(vx * vx + vy * vy);
+          if (postDragSpeed > speedLimit) {
+            vx = (vx / postDragSpeed) * speedLimit;
+            vy = (vy / postDragSpeed) * speedLimit;
           }
 
           let x = item.positionX + vx * deltaSeconds * 60;
           let y = item.positionY + vy * deltaSeconds * 60;
 
           if (x < bounds.minX || x > bounds.maxX) {
-            vx *= -1;
+            vx *= -0.35;
             x = clamp(x, bounds.minX, bounds.maxX);
           }
           if (y < bounds.minY || y > bounds.maxY) {
-            vy *= -1;
+            vy *= -0.32;
             y = clamp(y, bounds.minY, bounds.maxY);
           }
 
@@ -571,6 +721,8 @@ export const useNaluStore = create<NaluStore>()(
                 ? 'FEEDING'
                 : item.behaviorState === 'FLEEING'
                   ? 'FORAGING'
+                  : neighborCount >= 2
+                    ? 'SCHOOLING'
                   : item.behaviorState,
           };
         });
@@ -583,7 +735,7 @@ export const useNaluStore = create<NaluStore>()(
             velocityX: particle.velocityX * 0.992,
             velocityY: clamp(particle.velocityY + 0.00025, 0.0004, 0.01),
           }))
-          .filter(particle => Date.now() - particle.createdAt < 6000 && particle.y < 0.95);
+          .filter(particle => nowMs - particle.createdAt < 6000 && particle.y < 0.95);
 
         set({fish, feedingParticles});
       },
@@ -754,7 +906,6 @@ export const useNaluStore = create<NaluStore>()(
         muted: state.muted,
         nightOverride: state.nightOverride,
         tank: state.tank,
-        fish: state.fish,
         plants: state.plants,
         decor: state.decor,
         preferences: state.preferences,
@@ -766,7 +917,18 @@ export const useNaluStore = create<NaluStore>()(
       }),
       onRehydrateStorage: () => () => {
         setTimeout(() => {
-          useNaluStore.getState().markHydrated();
+          const store = useNaluStore.getState();
+          const companionFishId = resolveCompanionFishId(
+            store.fish,
+            store.preferences.companionFishId,
+          );
+          if (
+            companionFishId &&
+            companionFishId !== store.preferences.companionFishId
+          ) {
+            store.updatePreference('companionFishId', companionFishId);
+          }
+          store.markHydrated();
         }, 0);
       },
     },

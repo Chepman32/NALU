@@ -31,6 +31,7 @@ try {
 }
 
 export const mmkv = baseStorage;
+const lastPersistedValueByKey = new Map<string, string>();
 
 export const mmkvStorage = {
   getItem: (name: string): string | null => {
@@ -38,9 +39,14 @@ export const mmkvStorage = {
     return value ?? null;
   },
   setItem: (name: string, value: string): void => {
+    if (lastPersistedValueByKey.get(name) === value) {
+      return;
+    }
+    lastPersistedValueByKey.set(name, value);
     mmkv.set(name, value);
   },
   removeItem: (name: string): void => {
+    lastPersistedValueByKey.delete(name);
     mmkv.remove(name);
   },
 };
